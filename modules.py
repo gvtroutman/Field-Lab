@@ -1,0 +1,99 @@
+"""Deterministic research adapters. One job ID maps to one fixed range."""
+import sys,json
+from pathlib import Path
+from functools import lru_cache
+import numpy as np
+ROOT=Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT/'lab'))
+import geometry as geo
+
+@lru_cache(None)
+def palette(n):
+    i=np.arange(n**3)
+    rgb=np.floor(np.stack([i//(n*n),i//n%n,i%n],1)*255/(n-1)+.5)
+    r,g,b=np.where(rgb<=10,rgb/3294.6,((rgb/255+.055)/1.055)**2.4).T
+    l=.314*r+.640*g+.046*b
+    m=.155*r+.758*g+.087*b
+    s=.018*r+.109*g+.873*b
+    x,y=xy(l,m,s)
+    c=np.hypot(x,y)
+    bins=(np.floor((np.arctan2(y,x)+np.pi)*6/np.pi)%12).astype(int)
+    return rgb.astype(int),(l,m,s),x,y,c,[np.where((bins==j)&(c>=.12))[0] for j in range(12)]
+
+def xy(l,m,s):
+    d=.15+l+m+s
+    return 4*(l-m)/d,(s-(l+m)/2)/d
+
+def colors(job,n=33):
+    rgb,cones,x,y,c,groups=palette(n)
+    start=job*64
+    end=min(start+64,len(c))
+    top={}
+    def code(i):return '#%02x%02x%02x'%tuple(rgb[i])
+    for a in range(start,end,8):
+        u,v=xy(*(z[None,:]*.5/(.25+z[a:min(a+8,end),None]) for z in cones))
+        score=((u*x+v*y)/np.maximum(1e-15,c)-c)*np.sqrt(c)
+        for j,ids in enumerate(groups):
+            if not len(ids):continue
+            subset=score[:,ids]
+            i,k=np.unravel_index(subset.argmax(),subset.shape)
+            val=float(subset[i,k])
+            if val>top.get(j,{}).get('score',0):
+                top[j]=dict(bin=j,a=code(a+i),b=code(ids[k]),score=val)
+    return (end-start)*len(c),list(top.values())
+
+@lru_cache(None)
+def catalog():
+    history=json.loads((ROOT/'lab/forms.json').read_text())
+    refs=geo.bank(history)
+    return history,refs,np.array([r['sig'][:-1] for r in refs.values()])
+
+def shapes(job):
+    history,refs,bank=catalog()
+    seed=20700000000000+job
+    pool=[]
+    for i in range(48):
+        s=geo.parameters(seed,i)
+        mesh=geo.surface(s,26)
+        if mesh is None or len(mesh[1])<500 or not 0<=geo.genus(*mesh)<=24: continue
+        sig=geo.descriptor(*mesh)[:-1]
+        if np.isfinite(sig).all():
+            pool.append((float(np.linalg.norm(bank-sig,axis=1).min()),i,s,sig))
+    results=[]
+    for _,i,s,coarse in sorted(pool,reverse=True)[:4]:
+        mesh=geo.surface(s,68)
+        if mesh is None or geo.manifold(*mesh) is None:continue
+        sig=geo.descriptor(*mesh)
+        g=geo.genus(*mesh)
+        report=geo.compare(sig,geo.context(*mesh).round(7),g,refs)
+        near=min(report['same']+report['cross'],key=lambda r:r['distance'])
+        ok,gap=geo.distances(report)
+        passed=ok and geo.assess(s,refs,history,coarse) is not None
+        results.append(dict(seed=seed,index=i,score=gap,handles=g,nearest=near['name'],
+                      distance=near['distance'],passed=passed,sig=sig.tolist()))
+    return 48,results
+
+def model(seed,index):
+    return geo.manifold(*geo.surface(geo.parameters(seed,index),68))
+
+@lru_cache(32)
+def preview(seed,index):
+    from PIL import Image,ImageDraw
+    import io
+    mesh=model(seed,index)
+    t=mesh.triangles@geo.Rotation.from_euler('xy',[.48,.65]).as_matrix()
+    t-=t.mean((0,1))
+    t*=205/abs(t[:,:,:2]).max()
+    t+=np.array([240,240,0])
+    img=Image.new('RGB',(480,480),'#172425')
+    pen=ImageDraw.Draw(img)
+    normals=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0])
+    normals/=np.linalg.norm(normals,axis=1)[:,None]
+    light=np.clip(normals@[-.4,-.7,.57],0,1)
+    for i in t[:,:,2].mean(1).argsort():
+        if normals[i,2]>0:
+            pen.polygon(t[i,:,:2].flatten().tolist(),tuple(int(v) for v in [45+180*light[i],90+165*light[i],85+150*light[i]]))
+    out=io.BytesIO()
+    img.resize((240,240)).save(out,'PNG')
+    return out.getvalue()
+MODULES={'shape':(shapes,None),'color':(colors,(33**3+63)//64)}

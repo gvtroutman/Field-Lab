@@ -1,0 +1,63 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Field Lab · Observatory</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1220px;background:#101718;color:#f4f4eb;padding:24px 4%;font:15px/1.5 system-ui}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{padding-bottom:18px;border-bottom:1px solid #364849}small,label,code{font:12px monospace;color:#a8bbb8;letter-spacing:.03em}h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.055em;margin:22px 0 0}h2{font-size:19px;font-weight:600;margin:0}p{color:#aec0be;margin:6px 0 18px}button,a{color:#cef6e7;background:#263838;border:0;border-radius:8px;padding:9px 13px;font:600 13px system-ui;text-decoration:none;cursor:pointer}button:hover,a:hover{background:#385453}button:disabled{opacity:.6}strong,#online{color:#91edc8}.metrics,.cards{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:20px 0}article{background:#172425;padding:19px;border-radius:15px;min-width:0}article b{display:block;font:500 clamp(23px,3vw,38px) system-ui;letter-spacing:-.04em;font-variant-numeric:tabular-nums}.cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr))}.cards article{display:flex;flex-direction:column;gap:10px}.cards img{width:100%;max-height:210px;object-fit:contain}.cards p{font-size:13px;overflow-wrap:anywhere;margin:0}.bar{height:5px;background:#304041;border-radius:4px;overflow:hidden;margin:16px 0}.bar div{background:#96edcd;height:100%}nav{justify-content:flex-start;margin-top:28px}nav button.active{background:#a4f0d0;color:#112726}i{display:block;height:110px;border-radius:9px}dialog{background:#172425;color:white;border:1px solid #48645e;border-radius:16px;width:min(420px,90%)}dialog::backdrop{background:#000a}#trial{position:fixed;inset:0;background:#898989}#disc{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(55vw,50vh);aspect-ratio:1;border-radius:50%;display:grid;place-items:center}#disc:after{content:'';background:black;width:8px;height:8px;border-radius:50%}#stop{position:absolute;bottom:5%;left:50%;transform:translateX(-50%)}@media(max-width:650px){.metrics{grid-template-columns:1fr}.cards img{max-height:175px}}
+</style>
+<header><strong>✳ &nbsp; FIELD LAB</strong><small id=online>Connecting…</small><a href="/archive.json" download="FieldLab.json">Export archive ↓</a></header>
+<h1>Research overview</h1><p id=nodes></p>
+<div class=metrics id=metrics></div>
+<nav><button id=shape>Shape Field</button><button id=color>Color Field</button></nav>
+<p id=hint></p><div class=cards id=cards></div>
+<dialog id=promptBox><h2>Afterimage trial</h2><p>Look at the dot for 20 seconds, then another 6 seconds as the field changes. Blink normally. Use comfortable brightness and stop if uncomfortable. Let afterimages fade between trials.</p><div class=row><button id=cancel>Back</button><button id=play>Start trial</button></div></dialog>
+<div hidden id=trial><div id=disc></div><button id=stop>Stop</button></div>
+<script>
+const $=id=>document.getElementById(id),num=n=>n.toLocaleString('en-US')
+let tab='shape',state,prior='',choice,timer
+for(const name of ['shape','color']){
+ $('metrics').insertAdjacentHTML('beforeend','<article><div class=row><h2>'+$(name).textContent+'</h2><button id="btn'+name+'">…</button></div><b id="n'+name+'">—</b><small id="msg'+name+'"></small><div class=bar><div id="bar'+name+'"></div></div><label id="sub'+name+'"></label></article>')
+ $(name).onclick=()=>{tab=name;render()}
+ $('btn'+name).onclick=async()=>{await fetch('/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});refresh()}
+}
+function render(){
+ if(!state)return
+ $('online').textContent='● Connected · '+state.workers.length+' workers'
+ $('nodes').textContent=state.workers.map(([w,j])=>w+' · '+j).join('     /     ')||'Waiting for a worker heartbeat…'
+ for(const name of ['shape','color']){
+ const x=state[name],s=name==='shape'
+ $(name).className=tab===name?'active':''
+ $('n'+name).textContent=num(x.n)
+ $('msg'+name).textContent=(s?'SHAPES GENERATED':'PAIR CHECKS')+' · '+num(x.jobs)+' BATCHES'
+ $('btn'+name).textContent=x.done?'Complete':x.on?'Pause':'Resume'
+ $('btn'+name).disabled=x.done
+ $('bar'+name).style.width=(s?100:x.n/33**6*100)+'%'
+ $('sub'+name).textContent=state.errors[name]||(x.done?'Complete':!x.on?'Paused after active batches':s?'Continuous · '+x.top.filter(v=>v.passed).length+' shortlisted passes':(100*x.n/33**6).toFixed(1)+'% of '+num(33**6))
+ }
+ const list=state[tab].top,id=tab+JSON.stringify(list)
+ if(id===prior)return
+ prior=id
+ $('hint').textContent=tab==='shape'?'Geometric gap against 204 references. Passes rank first. All forms still require novelty review.':'One leader per hue range. Scores estimate contrast gain in arbitrary units. Trials are optional.'
+ $('cards').replaceChildren()
+ if(!list.length)$('cards').textContent='Waiting for the first candidates…'
+ for(const r of list){
+ const card=document.createElement('article')
+ if(tab==='shape'){
+ const path='/mesh/'+Number(r.seed)+'/'+Number(r.index)
+ card.innerHTML='<div class=row><small>'+(r.passed?'GEOMETRY PASS':'SCREEN ONLY')+'</small><strong>'+Number(r.score).toFixed(3)+'</strong></div><img alt="Shape preview" src="'+path+'.png"><p></p><div class=row><code>'+Number(r.seed)+' / '+Number(r.index)+'</code><a download href="'+path+'.stl">STL ↓</a></div>'
+ card.querySelector('p').textContent=r.handles+' handles · nearest '+r.nearest+' ('+r.distance.toFixed(3)+')'
+ }else{
+ card.innerHTML='<div class=row><small>HUE '+(Number(r.bin)+1)+'</small><strong>'+Number(r.score).toFixed(4)+'</strong></div><i></i><code></code><button>View trial →</button>'
+ card.querySelector('i').style.background='linear-gradient(90deg,'+r.a+' 50%,'+r.b+' 50%)'
+ card.querySelector('code').textContent=r.a+' → '+r.b
+ card.querySelector('button').onclick=()=>{choice=r;$('promptBox').showModal()}
+ }
+ $('cards').append(card)
+ }
+}
+async function refresh(){try{state=await(await fetch('/state')).json();render()}catch{$('online').textContent='Disconnected · retrying'}}
+$('cancel').onclick=()=>$('promptBox').close()
+$('play').onclick=()=>{$('promptBox').close();$('trial').hidden=false;$('trial').style.background='#898989';$('disc').style.background=choice.a;timer=setTimeout(()=>{$('trial').style.background=choice.b;$('disc').style.background='transparent';timer=setTimeout(end,6000)},20000)}
+function end(){clearTimeout(timer);$('trial').hidden=true}
+$('stop').onclick=end
+document.onvisibilitychange=()=>{if(document.hidden)end()}
+document.onkeydown=e=>{if(e.key==='Escape')end()}
+refresh();setInterval(refresh,2500)
+</script></html>
