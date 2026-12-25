@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.request import Request,build_opener,ProxyHandler
 from pathlib import Path
 import modules as m
+import learning
 ROOT=m.ROOT
 lock=threading.RLock()
 workers={}
@@ -20,6 +21,9 @@ def init(folder):
     CREATE TABLE IF NOT EXISTS jobs(name TEXT,id INTEGER,lease TEXT,until REAL,n INTEGER,results TEXT, PRIMARY KEY(name,id));
     CREATE INDEX IF NOT EXISTS pending ON jobs(name,n,until);
     CREATE TABLE IF NOT EXISTS leaders(name TEXT PRIMARY KEY,data TEXT);
+    CREATE TABLE IF NOT EXISTS samples(seq INTEGER PRIMARY KEY,name TEXT,id INTEGER,rows TEXT,UNIQUE(name,id));
+    CREATE INDEX IF NOT EXISTS recent_samples ON samples(name,seq);
+    CREATE TABLE IF NOT EXISTS learned(name TEXT PRIMARY KEY,model TEXT);
     UPDATE jobs SET until=0 WHERE n IS NULL;
     """)
     for name in m.MODULES:
@@ -54,13 +58,25 @@ def claim(w):
         turn+=1
         if not db.execute('SELECT enabled FROM settings WHERE name=?',(name,)).fetchone()[0]:continue
         row=db.execute('SELECT id FROM jobs WHERE name=? AND n IS NULL AND until<? ORDER BY id LIMIT 1',(name,time.time())).fetchone()
-        j=row[0] if row else db.execute('SELECT coalesce(max(id),-1)+1 FROM jobs WHERE name=?',(name,)).fetchone()[0]
+        model=learning.current(db,name)
         limit=m.MODULES[name][1]
-        if limit and j>=limit:continue
+        if row:
+            j=row[0]
+        elif name=='color':
+            used={r[0] for r in db.execute('SELECT id FROM jobs WHERE name=?',(name,))}
+            available=set(range(limit))-used
+            if not available:continue
+            j=learning.select_color(available,model,m.palette(33)[0],len(used))
+        else:
+            j=db.execute('SELECT coalesce(max(id),-1)+1 FROM jobs WHERE name=?',(name,)).fetchone()[0]
+            if limit and j>=limit:continue
         ticket=secrets.token_hex(16)
         db.execute('INSERT OR REPLACE INTO jobs VALUES(?,?,?,?,NULL,NULL)',(name,j,ticket,time.time()+120))
         workers[w]=(time.time(),name+' / '+str(j))
-        return dict(name=name,id=j,lease=ticket)
+        job=dict(name=name,id=j,lease=ticket)
+        if model and name=='shape':
+            job['policy']={'weights':model['weights']}
+        return job
     return {}
 
 def finish(d):
@@ -74,6 +90,7 @@ def finish(d):
         return False
     n,items=d['result']
     if n!=(48 if name=='shape' else min(64,33**3-j*64)*33**3):raise ValueError('bad range')
+    learning.record(db,name,j,d.get("samples",[]))
     data=json.dumps(merge(name,leaders(name)+items),allow_nan=False)
     db.execute('UPDATE jobs SET n=?,results=? WHERE name=? AND id=?',(n,json.dumps(items,allow_nan=False),name,j))
     db.execute('UPDATE leaders SET data=? WHERE name=?',(data,name))
@@ -83,7 +100,10 @@ def status():
     out={'workers':[(w,s) for w,(t,s) in workers.items() if time.time()-t<12],'errors':errors}
     for name,on in db.execute('SELECT * FROM settings'):
         n,count=db.execute('SELECT coalesce(sum(n),0),count(n) FROM jobs WHERE name=?',(name,)).fetchone()
-        out[name]=dict(on=on,n=n,jobs=count,top=leaders(name),done=count==m.MODULES[name][1])
+        model=learning.current(db,name)
+        if model:model.pop('weights')
+        trained=db.execute('SELECT count(*) FROM samples WHERE name=?',(name,)).fetchone()[0]
+        out[name]=dict(learning=model,observed=trained,warmup=learning.WARMUP,on=on,n=n,jobs=count,top=leaders(name),done=count==m.MODULES[name][1])
     return out
 
 class Handler(BaseHTTPRequestHandler):
@@ -107,6 +127,9 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 out=status()
                 if self.path=='/archive.json':
+                    out['observations']=[(a,b,json.loads(c)) for a,b,c in db.execute('SELECT name,id,rows FROM samples ORDER BY seq')]
+                    out['features']=learning.FEATURES
+                    out['models']={name:learning.current(db,name) for name in m.MODULES}
                     out['batches']=[(a,b,c,json.loads(d)) for a,b,c,d in db.execute('SELECT name,id,n,results FROM jobs WHERE n IS NOT NULL')]
             return self.send(out)
         if self.path.startswith('/mesh/'):
@@ -148,7 +171,10 @@ def work(token,label):
     while True:
         job=post('/claim',dict(worker=label))
         if not job:time.sleep(2);continue
-        try:job['result']=m.MODULES[job['name']][0](job['id'])
+        try:
+            job['samples']=[]
+            run=m.MODULES[job['name']][0]
+            job['result']=run(job['id'],samples=job['samples'],policy=job.pop('policy',None))
         except Exception as e:traceback.print_exc();job['error']=str(e)
         post('/finish',job)
 

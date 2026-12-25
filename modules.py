@@ -6,6 +6,7 @@ import numpy as np
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'lab'))
 import geometry as geo
+import learning
 
 @lru_cache(None)
 def palette(n):
@@ -24,7 +25,7 @@ def xy(l,m,s):
     d=.15+l+m+s
     return 4*(l-m)/d,(s-(l+m)/2)/d
 
-def colors(job,n=33):
+def colors(job,n=33,*,samples=None,policy=None):
     rgb,cones,x,y,c,groups=palette(n)
     start=job*64
     end=min(start+64,len(c))
@@ -33,6 +34,10 @@ def colors(job,n=33):
     for a in range(start,end,8):
         u,v=xy(*(z[None,:]*.5/(.25+z[a:min(a+8,end),None]) for z in cones))
         score=((u*x+v*y)/np.maximum(1e-15,c)-c)*np.sqrt(c)
+        if samples is not None:
+            peaks=np.maximum(0,score[:,c>=.12].max(axis=1))
+            for offset,peak in enumerate(peaks):
+                samples.append([*(rgb[a+offset]/255.).tolist(),float(peak)])
         for j,ids in enumerate(groups):
             if not len(ids):continue
             subset=score[:,ids]
@@ -48,7 +53,7 @@ def catalog():
     refs=geo.bank(history)
     return history,refs,np.array([r['sig'][:-1] for r in refs.values()])
 
-def shapes(job):
+def shapes(job,*,samples=None,policy=None):
     history,refs,bank=catalog()
     seed=20700000000000+job
     pool=[]
@@ -60,7 +65,13 @@ def shapes(job):
         if np.isfinite(sig).all():
             pool.append((float(np.linalg.norm(bank-sig,axis=1).min()),i,s,sig))
     results=[]
-    for _,i,s,coarse in sorted(pool,reverse=True)[:4]:
+    if not pool:
+        return 48,results
+    features=[[gap,*sig[[0,7,25,28]].tolist()] for gap,_,_,sig in pool]
+    for k in learning.select_shapes(policy,features,job):
+        _,i,s,coarse=pool[k]
+        if samples is not None:
+            samples.append([*features[k],0.])
         mesh=geo.surface(s,68)
         if mesh is None or geo.manifold(*mesh) is None:continue
         sig=geo.descriptor(*mesh)
@@ -68,6 +79,8 @@ def shapes(job):
         report=geo.compare(sig,geo.context(*mesh).round(7),g,refs)
         near=min(report['same']+report['cross'],key=lambda r:r['distance'])
         ok,gap=geo.distances(report)
+        if samples is not None:
+            samples[-1][-1]=float(gap)
         passed=ok and geo.assess(s,refs,history,coarse) is not None
         results.append(dict(seed=seed,index=i,score=gap,handles=g,nearest=near['name'],
                       distance=near['distance'],passed=passed,sig=sig.tolist()))

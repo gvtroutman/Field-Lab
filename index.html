@@ -1,11 +1,15 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Field Lab · Observatory</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1220px;background:#101718;color:#f4f4eb;padding:24px 4%;font:15px/1.5 system-ui}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{padding-bottom:18px;border-bottom:1px solid #364849}small,label,code{font:12px monospace;color:#a8bbb8;letter-spacing:.03em}h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.055em;margin:22px 0 0}h2{font-size:19px;font-weight:600;margin:0}p{color:#aec0be;margin:6px 0 18px}button,a{color:#cef6e7;background:#263838;border:0;border-radius:8px;padding:9px 13px;font:600 13px system-ui;text-decoration:none;cursor:pointer}button:hover,a:hover{background:#385453}button:disabled{opacity:.6}strong,#online{color:#91edc8}.metrics,.cards{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:20px 0}article{background:#172425;padding:19px;border-radius:15px;min-width:0}article b{display:block;font:500 clamp(23px,3vw,38px) system-ui;letter-spacing:-.04em;font-variant-numeric:tabular-nums}.cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr))}.cards article{display:flex;flex-direction:column;gap:10px}.cards img{width:100%;max-height:210px;object-fit:contain}.cards p{font-size:13px;overflow-wrap:anywhere;margin:0}.bar{height:5px;background:#304041;border-radius:4px;overflow:hidden;margin:16px 0}.bar div{background:#96edcd;height:100%}nav{justify-content:flex-start;margin-top:28px}nav button.active{background:#a4f0d0;color:#112726}i{display:block;height:110px;border-radius:9px}dialog{background:#172425;color:white;border:1px solid #48645e;border-radius:16px;width:min(420px,90%)}dialog::backdrop{background:#000a}#trial{position:fixed;inset:0;background:#898989}#disc{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(55vw,50vh);aspect-ratio:1;border-radius:50%;display:grid;place-items:center}#disc:after{content:'';background:black;width:8px;height:8px;border-radius:50%}#stop{position:absolute;bottom:5%;left:50%;transform:translateX(-50%)}@media(max-width:650px){.metrics{grid-template-columns:1fr}.cards img{max-height:175px}}
-</style>
+#learning{margin-top:16px}#formula{overflow-wrap:anywhere;display:block;margin:12px 0;color:#aff8dd}#quality{margin-bottom:0}</style>
 <header><strong>✳ &nbsp; FIELD LAB</strong><small id=online>Connecting…</small><a href="/archive.json" download="FieldLab.json">Export archive ↓</a></header>
 <h1>Research overview</h1><p id=nodes></p>
 <div class=metrics id=metrics></div>
 <nav><button id=shape>Shape Field</button><button id=color>Color Field</button></nav>
+<article id=learning>
+<div class=row><h2>Learning</h2><small id=phase></small></div>
+<code id=formula></code><p id=quality></p>
+</article>
 <p id=hint></p><div class=cards id=cards></div>
 <dialog id=promptBox><h2>Afterimage trial</h2><p>Look at the dot for 20 seconds, then another 6 seconds as the field changes. Blink normally. Use comfortable brightness and stop if uncomfortable. Let afterimages fade between trials.</p><div class=row><button id=cancel>Back</button><button id=play>Start trial</button></div></dialog>
 <div hidden id=trial><div id=disc></div><button id=stop>Stop</button></div>
@@ -30,6 +34,16 @@ function render(){
  $('btn'+name).disabled=x.done
  $('bar'+name).style.width=(s?100:x.n/33**6*100)+'%'
  $('sub'+name).textContent=state.errors[name]||(x.done?'Complete':!x.on?'Paused after active batches':s?'Continuous · '+x.top.filter(v=>v.passed).length+' shortlisted passes':(100*x.n/33**6).toFixed(1)+'% of '+num(33**6))
+ }
+ const {learning:model,observed,warmup,done}=state[tab]
+ $('phase').textContent=model?(done?'FINAL MODEL':'ADAPTIVE SEARCH'):(done?'SCAN COMPLETE':'COLLECTING DATA')
+ $('formula').textContent=model?model.target+' ≈ '+model.formula:observed+' / '+warmup+' training batches'
+ if(model){
+   const fmt=v=>v.toFixed(4)
+   const beats=model.symbolic<model.baseline
+   $('quality').textContent='Fit at batch '+model.batches+' · '+num(model.samples)+' observations · '+num(model.holdout)+' held out for evaluation. Mean absolute error (lower is better) — surrogate '+fmt(model.surrogate)+' · formula '+fmt(model.symbolic)+' · constant '+fmt(model.baseline)+'. '+(beats?'Exploratory formula.':'Formula did not beat the constant baseline.')+(model.surrogate>=model.baseline?' Surrogate did not beat the baseline.':'')
+ }else{
+   $('quality').textContent=done?'No additional batches remain.':'The model trains on completed simulations and refits every four batches. Predictions guide selection only.'
  }
  const list=state[tab].top,id=tab+JSON.stringify(list)
  if(id===prior)return
