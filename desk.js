@@ -10,10 +10,18 @@
   if(h){
    const table=document.createElement('table')
    table.innerHTML='<tr><th>Sample</th><th>Above</th><th>At or below</th></tr>'
+   const max=Math.max(1e-12,...[h.train,h.test,h.fresh].filter(Boolean).flatMap(r=>[Math.abs(r.high),Math.abs(r.low)]))
    for(const [title,r] of [['Selection',h.train],['Held out',h.test],['Fresh draws',h.fresh]]){
     if(!r)continue
     const row=table.insertRow()
-    for(const v of [title,fmt(r.high),fmt(r.low)])row.insertCell().textContent=v
+    row.insertCell().textContent=title
+    for(const [value,color] of [[r.high,tones.lattice],[r.low,tones.water]]){
+     const cell=row.insertCell()
+     cell.textContent=fmt(value)
+     cell.className='cellBar'
+     cell.style.setProperty('--length',100*Math.abs(value)/max+'%')
+     cell.style.setProperty('--bar-color',color)
+    }
    }
    $('comparisons').append(table)
    for(const [label,r,result] of [['Held out',h.test,h.verdict],['Fresh draws',h.fresh,h.freshVerdict]]){
@@ -65,7 +73,16 @@
    const t=report.transfer
    $('transferResult').textContent=t.verdict
    $('transferResult').className=t.verdict==='Direction repeated'?'':'attention'
-   $('transferText').textContent='Does spreading connections across more nodes help both designs? In '+t.n+' pairs per field, network resilience changed by '+fmt(t.source)+' ('+interval(t.sourceCI)+') and truss stiffness per length by '+fmt(t.target)+' ('+interval(t.targetCI)+'). Each pair uses the same amount of material within its field.'
+   $('transferText').textContent='Does spreading connections across more nodes help both designs? Each field compares '+t.n+' pairs with the same amount of material.'
+   $('transferStats').replaceChildren()
+   for(const [key,label,value,range] of [['network','Network resilience',t.source,t.sourceCI],['lattice','Truss stiffness per length',t.target,t.targetCI]]){
+    const item=document.createElement('div')
+    item.style.setProperty('--tone',tones[key])
+    item.innerHTML='<label>'+icon(key)+label+'</label><b></b><small></small>'
+    item.querySelector('b').textContent=(value>0?'+':'')+fmt(value)
+    item.querySelector('small').textContent=interval(range)
+    $('transferStats').append(item)
+   }
    const selected=$('studyName').value
    $('studyName').replaceChildren()
    for(const name of Object.keys(report.studies))$('studyName').add(new Option(labels[name]||name[0].toUpperCase()+name.slice(1)+' Field',name))

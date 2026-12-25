@@ -1,4 +1,4 @@
-﻿(()=>{
+(()=>{
  const base='https://www.zooniverse.org/projects/'
  const projects={
   wise:['Backyard Worlds','marckuchner/backyard-worlds-planet-9','NEOWISE detections','Motion in W2 observations. The first field includes known brown dwarf WISE 0855−0714.'],
@@ -76,20 +76,20 @@
   const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys)
   const sx=630/(x1-x0||1),sy=wise?sx:268/(y1-y0||1)
   const X=x=>422+(x-(x0+x1)/2)*sx,Y=y=>161-(y-(y0+y1)/2)*sy
-  c.font='21px system-ui';c.fillStyle='#bfd7d0';c.textAlign='center'
+  c.font='21px system-ui';c.fillStyle='#aeb3c6';c.textAlign='center'
   for(let i=0;i<5;i++){
    const y=28+i*67
-   c.fillStyle='#304849';c.fillRect(105,y,634,1)
-   c.fillStyle='#bfd7d0';c.fillText(((161-y)/sy+(y0+y1)/2).toFixed(1),50,y+6)
+   c.fillStyle='#343642';c.fillRect(105,y,634,1)
+   c.fillStyle='#aeb3c6';c.fillText(((161-y)/sy+(y0+y1)/2).toFixed(1),50,y+6)
    c.fillText((x0+i*(x1-x0)/4).toFixed(1),107+i*157.5,329)
   }
   c.fillText(caption,400,379)
   c.beginPath()
   for(const [x,y] of xy)c.lineTo(X(x),Y(y))
-  c.lineWidth=2;c.strokeStyle='#609b92';c.stroke()
+  c.lineWidth=2;c.strokeStyle='#867ac9';c.stroke()
   xy.forEach(([x,y],i)=>{
    c.beginPath();c.arc(X(x),Y(y),wise?6:4,0,Math.PI*2)
-   c.fillStyle=wise&&i===xy.length-1?'#ffd48b':'#9ceccd';c.fill()
+   c.fillStyle=wise&&i===xy.length-1?'#ffd48b':'#c4b8ff';c.fill()
   })
  }
  function create(key){
