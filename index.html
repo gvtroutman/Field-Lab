@@ -36,10 +36,39 @@ nav{margin-top:14px}
 #review{margin:14px 0;display:grid;gap:10px}
 #projects code{overflow-wrap:anywhere}
 #projects article:target{outline:1px solid #91edc8}
+#research{margin:18px 0;scroll-margin-top:16px}
+#research .columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,335px),1fr));gap:14px;margin:14px 0}
+#research select{max-width:100%;padding:9px;background:#101b1c;border:1px solid #385453;border-radius:8px;color:inherit}
+#research p,#research li{font-size:14px;margin:10px 0;overflow-wrap:anywhere}
+#research h3{font-size:16px;margin:10px 0}
+#research ul{padding-left:18px}
+#research li a{padding:0;background:none;text-decoration:underline}
+#research table{width:100%;font-size:13px;text-align:left;font-variant-numeric:tabular-nums}
+#research td{padding:5px 0;border-bottom:1px solid #385453}
+#research .attention{color:#ffcb8e}
+#research [hidden]{display:none}
 </style>
 <header><strong>✳ &nbsp; FIELD LAB</strong><small id=online>Connecting…</small><a href="/archive.json" download="FieldLab.json">Export archive ↓</a></header>
 <h1>Research overview</h1><p id=nodes></p>
-<nav><button id=overview class=active>All labs</button><a id=citizenLink href="#citizen">Citizen science ↓</a><a id=skyLink href="#sky" hidden>Roman observations ↓</a></nav>
+<nav><button id=overview class=active>All labs</button><button id=deskButton>Research desk</button><a id=citizenLink href="#citizen">Citizen science ↓</a><a id=skyLink href="#sky" hidden>Roman observations ↓</a></nav>
+<section id=research hidden>
+ <div class=row><h2>Research desk</h2><div class=row><button id=rebuild>Run analysis</button><a id=paper href="/report.html" target=_blank>Full report ↗</a><a id=bundle download="Field-Lab-evidence.zip" href="/package.zip">Evidence ZIP ↓</a></div></div>
+ <p id=reportStatus>Loading report…</p>
+ <div id=researchBody hidden>
+  <article><div class=row><h2>Network → Lattice</h2><strong id=transferResult></strong></div>
+  <p id=transferText></p><small>MEAN DIFFERENCES · HIGH MINUS LOW ENDPOINT COVERAGE · 95% BOOTSTRAP INTERVALS</small></article>
+  <div class=columns>
+   <article><div class=row><label for=studyName>STUDY</label><select id=studyName></select></div>
+    <h3 id=question></h3><div id=comparisons></div><p id=caution></p>
+   </article>
+   <article><div class=row><h2>Replication</h2><strong id=agreement></strong></div>
+    <p id=method></p><select id=caseName aria-label="Replication case"></select><p id=checkNumbers></p>
+    <h3>Related literature</h3><small id=crossref></small><ul id=papers></ul>
+   </article>
+  </div>
+  <small>These are exploratory associations. Checks reuse the original inputs. Related papers are matched by metadata and do not establish novelty.</small>
+ </div>
+</section>
 <section id=micro aria-label="All lab leaders"></section>
 <section id=citizen>
  <div class=row><h2>Citizen science</h2><button id=surveyToggle disabled>Loading…</button></div>
@@ -255,11 +284,15 @@ function render(){
  $('sub'+name).textContent=state.errors[name]||(x.done?'Complete':!x.on?'Paused after active batches':s?'Continuous · '+x.top.filter(v=>v.passed).length+' shortlisted passes':(100*x.jobs/x.limit).toFixed(2)+'% of '+num(x.limit)+' batches')
  }
  const overview=tab==='overview'
+ const desk=tab==='research'
+ $('deskButton').classList.toggle('active',desk)
+ $('research').hidden=!desk
  $('overview').classList.toggle('active',overview)
  $('micro').hidden=!overview
  $('citizen').hidden=!overview
  $('sky').hidden=!overview||!skyReport
- $('detail').hidden=overview
+ $('detail').hidden=overview||desk
+ if(desk)return
  if(overview){
   panels.forEach(update=>update())
   return
@@ -366,4 +399,4 @@ function showSky(data){
 }
 fetch('/roman.json').then(r=>r.json()).then(showSky).catch(console.error)
 refresh();setInterval(refresh,2500)
-</script><script src="/citizen.js"></script></html>
+</script><script src="/citizen.js"></script><script src="/desk.js"></script></html>

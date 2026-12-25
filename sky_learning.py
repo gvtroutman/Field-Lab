@@ -30,8 +30,9 @@ def blocks(rows,n=24):
     return [rows[i:i+n] for i in range(0,len(rows),n)]
 
 
-def fit(name,groups,queries):
+def fit(name,groups,queries,collect=False):
     groups=[g for g in groups if g]
+    if collect:return groups
     n=sum(map(len,groups))
     if n<12 or len(groups)<4:return dict(samples=n,groups=len(groups),predictions={})
     model=L.train(name,groups)
@@ -53,7 +54,7 @@ def records(root,name):
             yield f"{name}-{batch['batch']}-{i}",row
 
 
-def wise(root):
+def wise(root,collect=False):
     grouped={}
     queries={}
     for key,r in records(root,'wise'):
@@ -70,10 +71,10 @@ def wise(root):
             grouped.setdefault(int(dates[i]//90),[]).append(row)
             examples.append(row)
         if examples:queries[key]=([v[:-1] for v in examples],float(np.median([v[-1] for v in examples])))
-    return fit('wise',[grouped[k] for k in sorted(grouped)],queries)
+    return fit('wise',[grouped[k] for k in sorted(grouped)],queries,collect)
 
 
-def tess(root):
+def tess(root,collect=False):
     groups=[]
     queries={}
     for key,r in records(root,'tess'):
@@ -81,7 +82,7 @@ def tess(root):
         rows=[[d,24*r['duration'],r['period'],raw] for d,raw in zip(r['depths'],r['rawDepths'])]
         groups.append(rows)
         queries[key]=([v[:-1] for v in rows],float(np.median(r['rawDepths'])))
-    return fit('tess',groups,queries)
+    return fit('tess',groups,queries,collect)
 
 
 def image_features(source):
@@ -91,7 +92,7 @@ def image_features(source):
     return [mid.mean(),a.std(),mid.std(),abs(mid-mid[::-1,::-1]).mean()]
 
 
-def galaxy(root):
+def galaxy(root,collect=False):
     cases=list(records(root,'galaxy'))
     exclude={r['title'].split()[-1] for _,r in cases}
     rows=[]
@@ -99,10 +100,10 @@ def galaxy(root):
         if r['dr7objid'] in exclude:continue
         rows.append([*image_features(path),float(r['t01_smooth_or_features_a02_features_or_disk_fraction'])])
     queries={key:([image_features(io.BytesIO(base64.b64decode(r['image'])))],r['disk']) for key,r in cases}
-    return fit('galaxy',blocks(rows,2),queries)
+    return fit('galaxy',blocks(rows,2),queries,collect)
 
 
-def roman(root):
+def roman(root,collect=False):
     groups={}
     queries={}
     cases=dict(records(root,'roman'))
@@ -125,13 +126,13 @@ def roman(root):
             for key,r in cases.items():
                 if files[0]==r['files'][0] and r['labels']==[row[0],b[j,0]]:
                     queries[key]=([v],y)
-    return fit('roman',[groups[k] for k in sorted(groups)],queries)
+    return fit('roman',[groups[k] for k in sorted(groups)],queries,collect)
 
 
-def red(root):
+def red(root,collect=False):
     report=json.loads((root/'report.json').read_text())
     queries={str(i):([[r['psf'][0]]],r['psf'][1]) for i,r in enumerate(report['candidates'])}
-    return fit('red',blocks(report['points']),queries)
+    return fit('red',blocks(report['points']),queries,collect)
 
 
 def build(root):

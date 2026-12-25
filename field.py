@@ -7,6 +7,7 @@ from pathlib import Path
 import modules as m
 import research
 import observatory
+import desk
 import learning
 ROOT=m.ROOT
 lock=threading.RLock()
@@ -166,6 +167,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid():return self.send_error(403)
         if self.path=='/':
             return self.send((ROOT/'index.html').read_bytes(),'text/html; charset=utf-8')
+        if self.path=='/research.json':return self.send(reports.state())
+        if self.path=='/desk.js':
+            return self.send((ROOT/'desk.js').read_bytes(),'text/javascript; charset=utf-8')
+        if self.path in ('/report.html','/package.zip'):
+            file=reports.root/self.path[1:]
+            if not file.exists():return self.send_error(404)
+            return self.send(file.read_bytes(),'application/zip' if file.suffix=='.zip' else 'text/html; charset=utf-8')
         if self.path=='/roman.json':
             return self.send(json.loads(sky.read_text()) if sky.exists() else None)
         if self.path=='/citizen.json':
@@ -202,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid() or self.headers.get('Content-Type')!='application/json':return self.send_error(403)
         origin=self.headers.get('Origin')
         if origin and origin!='http://'+self.headers['Host']:return self.send_error(403)
-        if self.path not in ('/toggle','/citizen-toggle') and not secrets.compare_digest(self.headers.get('X-Worker',''),key):return self.send_error(403)
+        if self.path not in ('/toggle','/citizen-toggle','/research-run') and not secrets.compare_digest(self.headers.get('X-Worker',''),key):return self.send_error(403)
         try:
             size=int(self.headers['Content-Length'])
             if not 0<size<100000:raise ValueError()
@@ -211,6 +219,7 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path=='/claim':out=claim(d['worker'])
                 elif self.path=='/finish':out=finish(d)
                 elif self.path=='/citizen-toggle':out=science.toggle()
+                elif self.path=='/research-run':out=reports.run()
                 elif self.path=='/toggle':
                     name=d['name']
                     db.execute('UPDATE settings SET enabled=1-enabled WHERE name=?',(name,))
@@ -257,6 +266,7 @@ if __name__=='__main__':
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
     init(args.data)
     science=observatory.Observatory(sky.parent)
+    reports=desk.Desk(args.data)
     print('Field Lab',url,flush=True)
     children=[]
     try:
