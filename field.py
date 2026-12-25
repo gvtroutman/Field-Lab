@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.request import Request,build_opener,ProxyHandler
 from pathlib import Path
 import modules as m
+import research
+import observatory
 ROOT=m.ROOT
 lock=threading.RLock()
 workers={}
@@ -12,7 +14,8 @@ errors={}
 turn=0
 
 def init(folder):
-    global db,key
+    global db,key,sky
+    sky=folder/'sky'/'report.json'
     folder.mkdir(exist_ok=True,parents=True)
     db=sqlite3.connect(folder/'research.sqlite',check_same_thread=False)
     db.executescript("""
@@ -25,6 +28,11 @@ def init(folder):
     for name in m.MODULES:
         db.execute('INSERT OR IGNORE INTO settings VALUES(?,1)',(name,))
         db.execute('INSERT OR IGNORE INTO leaders VALUES(?,?)',(name,'[]'))
+    research.setup(db)
+    for name in research.CONTROLS:
+        rows=leaders(name)
+        for item in rows:research.check(name,item)
+        db.execute('UPDATE leaders SET data=? WHERE name=?',(json.dumps(rows),name))
     db.commit()
     path=folder/'worker.key'
     if not path.exists():path.write_text(secrets.token_hex(32))
@@ -34,6 +42,25 @@ def leaders(name):
     return json.loads(db.execute('SELECT data FROM leaders WHERE name=?',(name,)).fetchone()[0])
 
 def merge(name,items):
+    if name in m.experiments.MODULES:
+        keep=[]
+        seen=set()
+        for x in sorted(items,key=lambda x:(-x['score'],x['seed'],x['index'])):
+            design=research.canonical(name,research.genome(name,x))
+            if design not in seen:
+                seen.add(design)
+                keep.append(x)
+        if len(keep)>12 and name in research.BOUNDS:
+            # Preserve the nine highest scores and three diverse parents.
+            lo,hi=map(m.np.array,research.BOUNDS[name])
+            bank=m.np.array([research.genome(name,x) for x in keep])/(hi-lo)
+            indices=list(range(9))
+            while len(indices)<12:
+                distance=abs(bank[:,None]-bank[indices]).mean(axis=2).min(axis=1)
+                distance[indices]=-1
+                indices.append(int(distance.argmax()))
+            return [keep[i] for i in sorted(indices)]
+        return keep[:12]
     if name=='color':
         best={}
         for x in items:
@@ -60,7 +87,10 @@ def claim(w):
         ticket=secrets.token_hex(16)
         db.execute('INSERT OR REPLACE INTO jobs VALUES(?,?,?,?,NULL,NULL)',(name,j,ticket,time.time()+120))
         workers[w]=(time.time(),name+' / '+str(j))
-        return dict(name=name,id=j,lease=ticket)
+        job=dict(name=name,id=j,lease=ticket)
+        if name in research.BOUNDS:
+            job['plan']=research.plan(db,name,j,leaders(name))
+        return job
     return {}
 
 def finish(d):
@@ -73,8 +103,15 @@ def finish(d):
         db.execute('UPDATE jobs SET until=0 WHERE name=? AND id=?',args[:2])
         return False
     n,items=d['result']
-    if n!=(48 if name=='shape' else min(64,33**3-j*64)*33**3):raise ValueError('bad range')
-    data=json.dumps(merge(name,leaders(name)+items),allow_nan=False)
+    expected={'shape':48,'color':min(64,33**3-j*64)*33**3}.get(name,m.experiments.BATCH)
+    if n!=expected:raise ValueError('bad range')
+    previous=leaders(name)
+    if name in research.BOUNDS:
+        if any('parents' not in item for item in items):raise ValueError('update worker')
+        research.record(db,name,j,bool(items and (not previous or items[0]['score']>previous[0]['score'])))
+    if name in research.CONTROLS:
+        for item in items:research.check(name,item)
+    data=json.dumps(merge(name,previous+items),allow_nan=False)
     db.execute('UPDATE jobs SET n=?,results=? WHERE name=? AND id=?',(n,json.dumps(items,allow_nan=False),name,j))
     db.execute('UPDATE leaders SET data=? WHERE name=?',(data,name))
     return True
@@ -83,7 +120,10 @@ def status():
     out={'workers':[(w,s) for w,(t,s) in workers.items() if time.time()-t<12],'errors':errors}
     for name,on in db.execute('SELECT * FROM settings'):
         n,count=db.execute('SELECT coalesce(sum(n),0),count(n) FROM jobs WHERE name=?',(name,)).fetchone()
-        out[name]=dict(on=on,n=n,jobs=count,top=leaders(name),done=count==m.MODULES[name][1])
+        limit=m.MODULES[name][1]
+        out[name]=dict(on=on,n=n,jobs=count,top=leaders(name),limit=limit,done=count==limit)
+        if name in research.CONTROLS:out[name]['reference']=research.reference(name)
+        if name in research.BOUNDS:out[name]['memory']=research.stats(db,name)
     return out
 
 class Handler(BaseHTTPRequestHandler):
@@ -103,10 +143,22 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid():return self.send_error(403)
         if self.path=='/':
             return self.send((ROOT/'index.html').read_bytes(),'text/html; charset=utf-8')
+        if self.path=='/roman.json':
+            return self.send(json.loads(sky.read_text()) if sky.exists() else None)
+        if self.path=='/citizen.json':
+            return self.send(science.state())
+        if self.path=='/citizen.js':
+            return self.send((ROOT/'citizen.js').read_bytes(),'text/javascript; charset=utf-8')
+        if self.path.startswith('/sky/'):
+            for path in sky.parent.glob('r01059_*_preview.png'):
+                if self.path=='/sky/'+path.name:return self.send(path.read_bytes(),'image/png')
+            return self.send_error(404)
         if self.path in ['/state','/archive.json']:
             with lock:
                 out=status()
                 if self.path=='/archive.json':
+                    out['citizen']=science.reports()
+                    if sky.exists():out['roman']=json.loads(sky.read_text())
                     out['batches']=[(a,b,c,json.loads(d)) for a,b,c,d in db.execute('SELECT name,id,n,results FROM jobs WHERE n IS NOT NULL')]
             return self.send(out)
         if self.path.startswith('/mesh/'):
@@ -123,7 +175,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid() or self.headers.get('Content-Type')!='application/json':return self.send_error(403)
         origin=self.headers.get('Origin')
         if origin and origin!='http://'+self.headers['Host']:return self.send_error(403)
-        if self.path!='/toggle' and not secrets.compare_digest(self.headers.get('X-Worker',''),key):return self.send_error(403)
+        if self.path not in ('/toggle','/citizen-toggle') and not secrets.compare_digest(self.headers.get('X-Worker',''),key):return self.send_error(403)
         try:
             size=int(self.headers['Content-Length'])
             if not 0<size<100000:raise ValueError()
@@ -131,6 +183,7 @@ class Handler(BaseHTTPRequestHandler):
             with lock,db:
                 if self.path=='/claim':out=claim(d['worker'])
                 elif self.path=='/finish':out=finish(d)
+                elif self.path=='/citizen-toggle':out=science.toggle()
                 elif self.path=='/toggle':
                     name=d['name']
                     db.execute('UPDATE settings SET enabled=1-enabled WHERE name=?',(name,))
@@ -140,6 +193,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send(out)
         except Exception:traceback.print_exc();self.send_error(400)
 
+def compute(job):
+    if 'plan' in job:return research.run(job['name'],job['id'],job['plan'])
+    return m.MODULES[job['name']][0](job['id'])
+
 def work(token,label):
     urlopen=build_opener(ProxyHandler({})).open
     def post(path,d):
@@ -148,7 +205,9 @@ def work(token,label):
     while True:
         job=post('/claim',dict(worker=label))
         if not job:time.sleep(2);continue
-        try:job['result']=m.MODULES[job['name']][0](job['id'])
+        try:
+            job['result']=compute(job)
+            job.pop('plan',None)
         except Exception as e:traceback.print_exc();job['error']=str(e)
         post('/finish',job)
 
@@ -167,6 +226,7 @@ if __name__=='__main__':
         sys.exit()
     server=ThreadingHTTPServer(('127.0.0.1',port),Handler)
     init(args.data)
+    science=observatory.Observatory(sky.parent)
     print('Field Lab',url,flush=True)
     children=[]
     try:

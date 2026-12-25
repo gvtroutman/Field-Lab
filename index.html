@@ -1,18 +1,217 @@
 <!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Field Lab · Observatory</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1220px;background:#101718;color:#f4f4eb;padding:24px 4%;font:15px/1.5 system-ui}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{padding-bottom:18px;border-bottom:1px solid #364849}small,label,code{font:12px monospace;color:#a8bbb8;letter-spacing:.03em}h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.055em;margin:22px 0 0}h2{font-size:19px;font-weight:600;margin:0}p{color:#aec0be;margin:6px 0 18px}button,a{color:#cef6e7;background:#263838;border:0;border-radius:8px;padding:9px 13px;font:600 13px system-ui;text-decoration:none;cursor:pointer}button:hover,a:hover{background:#385453}button:disabled{opacity:.6}strong,#online{color:#91edc8}.metrics,.cards{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:20px 0}article{background:#172425;padding:19px;border-radius:15px;min-width:0}article b{display:block;font:500 clamp(23px,3vw,38px) system-ui;letter-spacing:-.04em;font-variant-numeric:tabular-nums}.cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr))}.cards article{display:flex;flex-direction:column;gap:10px}.cards img{width:100%;max-height:210px;object-fit:contain}.cards p{font-size:13px;overflow-wrap:anywhere;margin:0}.bar{height:5px;background:#304041;border-radius:4px;overflow:hidden;margin:16px 0}.bar div{background:#96edcd;height:100%}nav{justify-content:flex-start;margin-top:28px}nav button.active{background:#a4f0d0;color:#112726}i{display:block;height:110px;border-radius:9px}dialog{background:#172425;color:white;border:1px solid #48645e;border-radius:16px;width:min(420px,90%)}dialog::backdrop{background:#000a}#trial{position:fixed;inset:0;background:#898989}#disc{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(55vw,50vh);aspect-ratio:1;border-radius:50%;display:grid;place-items:center}#disc:after{content:'';background:black;width:8px;height:8px;border-radius:50%}#stop{position:absolute;bottom:5%;left:50%;transform:translateX(-50%)}@media(max-width:650px){.metrics{grid-template-columns:1fr}.cards img{max-height:175px}}
+.metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}canvas{width:100%;border-radius:8px}.metrics article{padding:14px}.metrics h2{font-size:17px}.metrics label{display:block;overflow-wrap:anywhere}.bar{margin:9px 0}nav{gap:6px}nav button{padding:8px 11px}</style>
+<style>
+#micro{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin:18px 0}
+@media(max-width:1150px){#micro{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){#micro{grid-template-columns:minmax(0,1fr)}}
+#micro[hidden],#detail[hidden]{display:none}
+#micro article{display:flex;flex-direction:column;gap:10px;padding:16px}
+#micro canvas,#micro img{width:100%;height:160px;object-fit:contain;background:#101b1c;border-radius:8px}
+#micro img{background:#172425}
+#micro p{margin:0;font-size:13px}
+#micro code{margin-top:auto}
+#micro button{padding:5px 10px;margin-left:4px}
+#micro button[aria-pressed=true]{background:#a4f0d0;color:#112726}
+#micro button:disabled{cursor:default;opacity:.45}
+nav{margin-top:14px}
+.audit{font-size:12px;color:#c4d7d4;line-height:1.6;border-top:1px solid #385453;padding-top:8px}
+.audit summary{cursor:pointer;color:#a4f0d0}
+#sky{margin:20px 0}
+#skydata{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;align-items:center;margin-top:12px}
+#sky canvas{height:auto;display:block}
+#sky p{font-size:14px;margin:8px 0}
+#sky select{padding:6px;background:#263838;color:white;border-radius:6px}
+#sky a{display:inline-block;margin:4px 0}
+#citizen{margin:28px 0;scroll-margin-top:16px}
+#projects{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:15px}
+#projects article{display:flex;flex-direction:column;gap:10px}
+#projects p,#review p{font-size:14px;margin:0;overflow-wrap:anywhere}
+#projects select,#projects input,#review select{min-width:0;max-width:100%;padding:8px;background:#101b1c;color:inherit;border:1px solid #385453;border-radius:6px}
+#projects .figure{height:215px;background:#101b1c center no-repeat;display:grid;place-items:center;border-radius:9px;overflow:hidden}
+#projects canvas{width:100%;height:215px;object-fit:contain}
+#projects .actions{margin-top:auto;justify-content:flex-start;gap:6px}
+#projects a,#projects button{padding:7px 10px}
+#review{margin:14px 0;display:grid;gap:10px}
+#projects code{overflow-wrap:anywhere}
+#projects article:target{outline:1px solid #91edc8}
 </style>
 <header><strong>✳ &nbsp; FIELD LAB</strong><small id=online>Connecting…</small><a href="/archive.json" download="FieldLab.json">Export archive ↓</a></header>
 <h1>Research overview</h1><p id=nodes></p>
-<div class=metrics id=metrics></div>
-<nav><button id=shape>Shape Field</button><button id=color>Color Field</button></nav>
-<p id=hint></p><div class=cards id=cards></div>
+<nav><button id=overview class=active>All labs</button><a id=citizenLink href="#citizen">Citizen science ↓</a><a id=skyLink href="#sky" hidden>Roman observations ↓</a></nav>
+<section id=micro aria-label="All lab leaders"></section>
+<section id=citizen>
+ <div class=row><h2>Citizen science</h2><button id=surveyToggle disabled>Loading…</button></div>
+ <p id=surveyState>Reading archive batches…</p>
+ <article id=review>
+  <div class=row><h2>Zooniverse review desk</h2><a href="https://www.zooniverse.org/projects" target=_blank rel=noopener>Explore projects ↗</a></div>
+  <p id=reviewCount></p>
+  <div class=row><select id=queue aria-label="Local review queue"></select><button id=packet>Export reviews ↓</button></div>
+  <p>Independent local searches. Decisions stay in this browser. Use the official projects to volunteer. Nothing is submitted automatically.</p>
+ </article>
+ <div id=projects></div>
+</section>
+<article id=sky hidden>
+ <div class=row><h2>Roman telescope · Red source review</h2><small>WFI · PROGRAM 1059 · ARCHIVE SNAPSHOT</small></div>
+ <div id=skydata>
+  <div><canvas width=900 height=460 id=plot aria-label="Two Roman color indices in magnitudes for matched sources"></canvas>
+  <p id=skycount></p></div>
+  <div><div class=row><label for=target>Review candidate</label><select id=target></select></div>
+  <p id=pos></p><p id=photometry></p><code id=labels></code>
+  <p>Dust, blending or calibration can also produce red colors. Both measurement methods use the same observations.</p>
+  <a id=lookup target=_blank rel=noopener>Search SIMBAD ↗</a> <a href="/roman.json" download="Roman-1059.json">Measurements ↓</a>
+  <a href="https://mast.stsci.edu/search/ui/#/roman/wfi" target=_blank rel=noopener>MAST ↗</a></div>
+ </div>
+</article>
+<section id=detail hidden><p id=hint></p><div class=cards id=cards></div></section>
+<h2>Progress and controls</h2><div class=metrics id=metrics></div>
 <dialog id=promptBox><h2>Afterimage trial</h2><p>Look at the dot for 20 seconds, then another 6 seconds as the field changes. Blink normally. Use comfortable brightness and stop if uncomfortable. Let afterimages fade between trials.</p><div class=row><button id=cancel>Back</button><button id=play>Start trial</button></div></dialog>
 <div hidden id=trial><div id=disc></div><button id=stop>Stop</button></div>
 <script>
 const $=id=>document.getElementById(id),num=n=>n.toLocaleString('en-US')
-let tab='shape',state,prior='',choice,timer
-for(const name of ['shape','color']){
+let tab='overview',state,prior='',choice,timer
+const labs={
+ shape:['Geometric gap against 204 references. Passes rank first. All forms still require novelty review.'],
+ color:['One leader per hue range. Scores estimate contrast gain in arbitrary units. Trials are optional.'],
+ thermal:['Heat released per unit of material in a 2D fin model. Orange cells are warmer than yellow cells.','Heat / area'],
+ water:['Fraction of rainfall reaching the three central outlets. Arrows show downhill routing with overflow and travel losses.','Capture'],
+ lattice:['Stiffness per unit bar length under the weaker of two load cases. The bottom row is fixed. Unstable frames are excluded.','Stiffness / length'],
+ acoustic:['Mean modeled absorption from 200 to 800 Hz. The curve runs from 0 to 1. All dimensions are in mm.','Absorption'],
+ network:['Connected fraction of surviving site pairs averaged over every two-site outage, minus 0.01 per unit of link length.','Resilience'],
+ emergence:['Rules ranked by proximity to 18% cell changes and 28% differing neighbors across three starts. First grid at step 48 shown.','Pattern score']
+}
+const names=Object.keys(labs)
+function draw(card,r,tab){
+ const canvas=card.querySelector('canvas'),c=canvas.getContext('2d')
+ c.setTransform(2,0,0,2,0,0)
+ c.fillStyle='#101b1c'
+ c.fillRect(0,0,240,160)
+ c.strokeStyle='#87e4c0'
+ c.fillStyle='#87e4c0'
+ c.lineWidth=1.6
+ function line(x,y,u,v){
+  c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()
+ }
+ if(tab==='color'){
+  c.fillStyle=r.a
+  c.fillRect(0,0,120,160)
+  c.fillStyle=r.b
+  c.fillRect(120,0,120,160)
+ }else if(tab==='network'||tab==='lattice'){
+  const points=Array.from({length:tab==='network'?12:16},(_,i)=>tab==='network'?
+   [120+68*Math.cos(i*Math.PI/6),80+68*Math.sin(i*Math.PI/6)]:[54+i%4*44,146-44*Math.floor(i/4)])
+  for(const [a,b] of r.view)line(...points[a],...points[b])
+  c.fillStyle='#fff2c2'
+  for(const [x,y] of points){c.beginPath();c.arc(x,y,3,0,7);c.fill()}
+ }else if(tab==='acoustic'){
+  c.strokeStyle='#33494a'
+  for(let y=12;y<=132;y+=30)line(14,y,226,y)
+  c.fillStyle='#b0cdca'
+  c.font='11px monospace'
+  c.fillText('200 Hz',14,150);c.fillText('800 Hz',185,150)
+  c.strokeStyle='#87e4c0'
+  r.view.forEach((v,i,a)=>{if(i)line(14+212*(i-1)/60,132-120*a[i-1],14+212*i/60,132-120*v)})
+ }else{
+  const size=140/r.view.length
+  r.view.forEach((row,j)=>row.forEach((v,i)=>{
+   const x=120+(i-row.length/2)*size,y=8+j*size
+   if(tab==='water'){
+    c.font='14px system-ui';c.fillText(['↙','↓','↘'][v+1],x,y+12)
+    if(j===9&&i>=5&&i<=7){c.fillStyle='#ffd69b';c.fillRect(x,151,size,3);c.fillStyle='#87e4c0'}
+   }else if(v){
+    if(tab==='thermal')c.fillStyle='hsl('+(190-160*v)+' 80% '+(35+40*v)+'%)'
+    c.fillRect(x,y,size-1,size-1)
+   }
+  }))
+ }
+}
+const captions={
+ shape:'Geometric gap against 204 references. Geometry passes rank first.',
+ color:'Estimated contrast gain for the adapting color on the left and test color on the right.',
+ thermal:'Heat released per unit of material. Orange cells are warmer than yellow cells.',
+ water:'Rain reaching the three marked outlets after overflow and travel losses.',
+ lattice:'Stiffness per unit length under the weaker of two loads.',
+ acoustic:'Mean absorption from 200 to 800 Hz. The top line marks 100%.',
+ network:'Surviving pairs connected after two outages. Ranking also accounts for link length.',
+ emergence:'Match to target activity and boundary rates. Grid shown at step 48.'
+}
+function audit(card,x,r){
+ let box=card.querySelector('.audit')
+ if(!r?.check){if(box)box.remove();return}
+ if(!box){
+  box=document.createElement('details')
+  box.className='audit'
+  box.innerHTML='<summary></summary><div></div>'
+  card.append(box)
+ }
+ const c=r.check,m=x.memory,ref=x.reference
+ box.querySelector('summary').textContent=c.improved?'Beat control in both simulations':'Did not beat control in both'
+ const lines=[ref.label+' · score '+r.score.toFixed(5)+' vs '+c.baseline.toFixed(5),
+  ref.condition+' · '+c.retest.toFixed(5)+' vs '+c.control.toFixed(5)]
+ if(m){
+  lines.push(r.parents?.length?'Crossover · '+r.parents.map(p=>p.join('/')).join(' + '):r.parents?'Exploratory sample':'Earlier random sample')
+  if(r.novelty!=null)lines.push('Nearest parent distance '+r.novelty.toFixed(3))
+  lines.push(num(m.guided)+' guided attempts · '+num(m.skipped)+' repeats avoided')
+ }
+ box.querySelector('div').innerText=lines.join('\n')
+}
+const panels=Object.entries(captions).map(([name,caption])=>{
+ const card=document.createElement('article')
+ card.innerHTML='<div class=row><h2></h2><strong></strong></div><canvas width=480 height=320></canvas><div class=row><small></small><span>Rank </span></div><p></p><code></code>'
+ const title=name[0].toUpperCase()+name.slice(1)
+ const shape=name==='shape',color=name==='color'
+ if(shape)card.querySelector('canvas').replaceWith(document.createElement('img'))
+ const preview=card.querySelector('canvas,img')
+ if(color)preview.style.objectFit='fill'
+ card.querySelector('h2').textContent=title
+ card.querySelector('p').textContent=caption
+ $('micro').append(card)
+ let rank=0,last=''
+ const buttons=[0,1,2].map(i=>{
+  const button=document.createElement('button')
+  button.textContent=i+1
+  button.setAttribute('aria-label',title+' rank '+(i+1))
+  button.disabled=true
+  button.onclick=()=>{rank=i;update()}
+  card.querySelector('span').append(button)
+  return button
+ })
+ function update(){
+  const x=state[name]
+  if(!x.top[rank])rank=0
+  const r=x.top[rank]
+  card.querySelector('small').textContent=num(x.n)+(color?' pairs':shape?' generated':' tested')+(x.done?' · Complete':!x.on?' · Paused':'')
+  buttons.forEach((b,i)=>{
+   b.disabled=!x.top[i]
+   b.setAttribute('aria-pressed',!!r&&rank===i)
+  })
+  preview.hidden=!r
+  card.querySelector('code').textContent=!r?'Waiting for candidates…':color?r.a+' → '+r.b:'Seed '+r.seed+' / '+r.index
+  card.querySelector('strong').textContent=!r?'—':name==='network'?
+   (100*r.params.connected).toFixed(1)+'%':['water','acoustic'].includes(name)?
+   (100*r.score).toFixed(1)+'%':r.score.toFixed(5)
+  preview.setAttribute('aria-label',title+' rank '+(rank+1))
+  const key=!r?'':color?r.a+'/'+r.b:r.seed+'/'+r.index
+  if(r&&key!==last){
+   if(shape){
+    preview.alt='Shape with '+r.handles+' handles'
+    preview.src='/mesh/'+Number(r.seed)+'/'+Number(r.index)+'.png'
+    card.querySelector('p').textContent=(r.passed?'Geometry pass':'Screen only')+' · '+r.handles+' handles. Nearest reference is '+r.nearest+'.'
+   }else draw(card,r,name)
+  }
+  last=key
+  audit(card,x,r)
+ }
+ return update
+})
+$('overview').onclick=()=>{tab='overview';render()}
+for(const name of names){
+ const btn=document.createElement('button')
+ btn.id=name
+ btn.textContent=name[0].toUpperCase()+name.slice(1)+' Field'
+ document.querySelector('nav').append(btn)
+
  $('metrics').insertAdjacentHTML('beforeend','<article><div class=row><h2>'+$(name).textContent+'</h2><button id="btn'+name+'">…</button></div><b id="n'+name+'">—</b><small id="msg'+name+'"></small><div class=bar><div id="bar'+name+'"></div></div><label id="sub'+name+'"></label></article>')
  $(name).onclick=()=>{tab=name;render()}
  $('btn'+name).onclick=async()=>{await fetch('/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});refresh()}
@@ -21,20 +220,30 @@ function render(){
  if(!state)return
  $('online').textContent='● Connected · '+state.workers.length+' workers'
  $('nodes').textContent=state.workers.map(([w,j])=>w+' · '+j).join('     /     ')||'Waiting for a worker heartbeat…'
- for(const name of ['shape','color']){
+ for(const name of names){
  const x=state[name],s=name==='shape'
  $(name).className=tab===name?'active':''
  $('n'+name).textContent=num(x.n)
- $('msg'+name).textContent=(s?'SHAPES GENERATED':'PAIR CHECKS')+' · '+num(x.jobs)+' BATCHES'
+ $('msg'+name).textContent=(s?'SHAPES GENERATED':name==='color'?'PAIR CHECKS':'CANDIDATES')+' · '+num(x.jobs)+' BATCHES'
  $('btn'+name).textContent=x.done?'Complete':x.on?'Pause':'Resume'
  $('btn'+name).disabled=x.done
- $('bar'+name).style.width=(s?100:x.n/33**6*100)+'%'
- $('sub'+name).textContent=state.errors[name]||(x.done?'Complete':!x.on?'Paused after active batches':s?'Continuous · '+x.top.filter(v=>v.passed).length+' shortlisted passes':(100*x.n/33**6).toFixed(1)+'% of '+num(33**6))
+ $('bar'+name).style.width=(s?100:x.jobs/x.limit*100)+'%'
+ $('sub'+name).textContent=state.errors[name]||(x.done?'Complete':!x.on?'Paused after active batches':s?'Continuous · '+x.top.filter(v=>v.passed).length+' shortlisted passes':(100*x.jobs/x.limit).toFixed(2)+'% of '+num(x.limit)+' batches')
+ }
+ const overview=tab==='overview'
+ $('overview').classList.toggle('active',overview)
+ $('micro').hidden=!overview
+ $('citizen').hidden=!overview
+ $('sky').hidden=!overview||!skyReport
+ $('detail').hidden=overview
+ if(overview){
+  panels.forEach(update=>update())
+  return
  }
  const list=state[tab].top,id=tab+JSON.stringify(list)
  if(id===prior)return
  prior=id
- $('hint').textContent=tab==='shape'?'Geometric gap against 204 references. Passes rank first. All forms still require novelty review.':'One leader per hue range. Scores estimate contrast gain in arbitrary units. Trials are optional.'
+ $('hint').textContent=labs[tab][0]
  $('cards').replaceChildren()
  if(!list.length)$('cards').textContent='Waiting for the first candidates…'
  for(const r of list){
@@ -43,12 +252,20 @@ function render(){
  const path='/mesh/'+Number(r.seed)+'/'+Number(r.index)
  card.innerHTML='<div class=row><small>'+(r.passed?'GEOMETRY PASS':'SCREEN ONLY')+'</small><strong>'+Number(r.score).toFixed(3)+'</strong></div><img alt="Shape preview" src="'+path+'.png"><p></p><div class=row><code>'+Number(r.seed)+' / '+Number(r.index)+'</code><a download href="'+path+'.stl">STL ↓</a></div>'
  card.querySelector('p').textContent=r.handles+' handles · nearest '+r.nearest+' ('+r.distance.toFixed(3)+')'
+ }else if(tab!=='color'){
+ card.innerHTML='<div class=row><small></small><strong></strong></div><canvas width=480 height=320></canvas><p></p><code></code>'
+ card.querySelector('small').textContent=labs[tab][1]
+ card.querySelector('strong').textContent=r.score.toFixed(5)
+ card.querySelector('p').textContent=Object.entries(r.params).map(([k,v])=>k+' '+(Array.isArray(v)?v.join(', ')||'none':v)).join(' · ')
+ card.querySelector('code').textContent='Seed '+r.seed+' / '+r.index
+ draw(card,r,tab)
  }else{
  card.innerHTML='<div class=row><small>HUE '+(Number(r.bin)+1)+'</small><strong>'+Number(r.score).toFixed(4)+'</strong></div><i></i><code></code><button>View trial →</button>'
  card.querySelector('i').style.background='linear-gradient(90deg,'+r.a+' 50%,'+r.b+' 50%)'
  card.querySelector('code').textContent=r.a+' → '+r.b
  card.querySelector('button').onclick=()=>{choice=r;$('promptBox').showModal()}
  }
+ audit(card,state[tab],r)
  $('cards').append(card)
  }
 }
@@ -59,5 +276,46 @@ function end(){clearTimeout(timer);$('trial').hidden=true}
 $('stop').onclick=end
 document.onvisibilitychange=()=>{if(document.hidden)end()}
 document.onkeydown=e=>{if(e.key==='Escape')end()}
+let skyReport
+function showSky(data){
+ if(!data)return
+ skyReport=data
+ $('skyLink').hidden=false
+ $('skyLink').onclick=()=>{tab='overview';render()}
+ $('sky').hidden=tab!=='overview'
+ const rows=data.candidates,points=data.points
+ $('skycount').textContent=num(data.count)+' matched sources · '+rows.length+' red outliers in gold. Each exceeds two robust scales above the median in both colors and both methods.'
+ rows.forEach((r,i)=>$('target').add(new Option('#'+(i+1)+' · F062 ID '+r.labels[0],i)))
+ const ctx=$('plot').getContext('2d')
+ const axis=i=>points.map(p=>p[i])
+ const bounds=[0,1].map(i=>[Math.min(...axis(i)),Math.max(...axis(i))])
+ const scale=(v,i)=>(v-bounds[i][0])/(bounds[i][1]-bounds[i][0]||1)
+ const xy=([a,b])=>[105+750*scale(a,0),365-310*scale(b,1)]
+ function dot(p,size,color){
+  ctx.fillStyle=color;ctx.beginPath();ctx.arc(...xy(p),size,0,2*Math.PI);ctx.fill()
+ }
+ $('target').onchange=()=>{
+  const r=rows[Number($('target').value)]
+  ctx.fillStyle='#101b1c';ctx.fillRect(0,0,900,460)
+  ctx.font='21px system-ui';ctx.fillStyle='#b7cfcb'
+  ctx.fillText('F106 − F129 (mag)',100,28);ctx.fillText('F062 − F087 (mag)',380,443)
+  for(let i=0;i<=4;i++){
+   const tick=j=>(bounds[j][0]+i*(bounds[j][1]-bounds[j][0])/4).toFixed(2)
+   ctx.fillText(tick(0),82+750*i/4,407);ctx.fillText(tick(1),16,372-310*i/4)
+  }
+  points.forEach(p=>dot(p,3,'#77cfbb88'))
+  rows.forEach(v=>dot(v.psf,6,'#f9bf61'))
+  if(!r){$('pos').textContent='No sources passed the screen.';return}
+  ctx.strokeStyle='white';ctx.lineWidth=3;ctx.beginPath();ctx.arc(...xy(r.psf),13,0,Math.PI*2);ctx.stroke()
+  $('pos').textContent='RA '+r.ra.toFixed(6)+'° · Dec '+r.dec.toFixed(6)+'° · max offset '+r.maxOffset.toFixed(3)+'″'
+  const pair=v=>v.map(n=>n.toFixed(2)).join(' / ')
+  $('photometry').textContent='F062 − F087 and F106 − F129 in magnitudes. PSF '+pair(r.psf)+' · Aperture '+pair(r.aperture)+' · Field medians '+pair(data.median)
+  $('labels').textContent='F062 / F087 / F106 / F129 labels · '+r.labels.join(' / ')
+  $('lookup').href='https://simbad.cds.unistra.fr/simbad/sim-coo?Coord='+encodeURIComponent(r.ra+' '+r.dec)+'&Radius=2&Radius.unit=arcsec'
+ }
+ $('target').onchange()
+ if(location.hash==='#sky')$('sky').scrollIntoView()
+}
+fetch('/roman.json').then(r=>r.json()).then(showSky).catch(console.error)
 refresh();setInterval(refresh,2500)
-</script></html>
+</script><script src="/citizen.js"></script></html>

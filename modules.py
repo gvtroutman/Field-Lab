@@ -97,3 +97,5 @@ def preview(seed,index):
     img.resize((240,240)).save(out,'PNG')
     return out.getvalue()
 MODULES={'shape':(shapes,None),'color':(colors,(33**3+63)//64)}
+import experiments
+MODULES.update(experiments.MODULES)
