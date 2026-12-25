@@ -80,7 +80,14 @@ def setup(db):
         PRIMARY KEY(name,job,slot), UNIQUE(name,design));
     CREATE TABLE IF NOT EXISTS cohorts(
         name TEXT, job INTEGER, parents TEXT, PRIMARY KEY(name,job));
+    CREATE TABLE IF NOT EXISTS methods(
+        name TEXT, method TEXT, tries INTEGER, best REAL, PRIMARY KEY(name,method));
+    CREATE TABLE IF NOT EXISTS duels(name TEXT, job INTEGER, learned INTEGER, plain INTEGER, PRIMARY KEY(name,job));
     """)
+    for name in BOUNDS:
+        if db.execute('SELECT 1 FROM methods WHERE name=?',(name,)).fetchone():continue
+        for job,n,data in db.execute('SELECT id,n,results FROM jobs WHERE name=? AND n IS NOT NULL',(name,)).fetchall():
+            credit(db,name,job,n,json.loads(data))
     for name in BOUNDS:
         if db.execute('SELECT 1 FROM memory WHERE name=?',(name,)).fetchone():
             continue
@@ -216,3 +223,79 @@ def choose(name,options,model,slot):
     mean,std=learning.predict(name,model,[features(name,v) for v,_ in options])
     priority=std if slot%4==1 else mean+std
     return options[int(np.argmax(priority))]
+
+
+def climbing(name,j):
+    return name in BOUNDS and j>=exp.LIMIT
+
+
+def method(j):
+    if j<exp.LIMIT:return 'broad'
+    return 'climb' if j%2==0 else 'polish'
+
+
+def credit(db,name,j,n,items):
+    """Running total of tries and best score for each search method."""
+    best=max([r['score'] for r in items],default=0.)
+    db.execute('INSERT INTO methods VALUES(?,?,?,?) ON CONFLICT(name,method) DO UPDATE SET '
+               'tries=tries+excluded.tries,best=max(best,excluded.best)',(name,method(j),n,best))
+
+
+def methods(db,name):
+    return {k:dict(tries=n,best=b) for k,n,b in db.execute('SELECT method,tries,best FROM methods WHERE name=?',(name,))}
+
+
+def climb_start(db,name,j,leaders):
+    """Even jobs start from nothing, so they compare fairly. Odd jobs polish a saved leader."""
+    row=db.execute('SELECT parents FROM cohorts WHERE name=? AND job=?',(name,j)).fetchone()
+    if row:return json.loads(row[0])
+    start=None
+    if method(j)=='polish' and leaders:
+        start=genome(name,leaders[(j-exp.LIMIT)//2 % len(leaders)]).tolist()
+    db.execute('INSERT INTO cohorts VALUES(?,?,?)',(name,j,json.dumps(start)))
+    return start
+
+
+def climb(name,j,start,tries=exp.TRIES):
+    """Change one or two parameters at a time and keep anything at least as good. Restart when stuck."""
+    rng=np.random.default_rng(880000000+j)
+    lo,hi=map(np.array,BOUNDS[name])
+    patience=max(400,7*len(lo))
+    used=0
+    peaks={}
+    def test(v):
+        result=evaluate(name,v)
+        return float(result[0]) if result else 0.
+    while used<tries:
+        v=np.array(start) if start is not None and used==0 else propose(name,rng,[],False,0)[0]
+        score=test(v)
+        used+=1
+        stuck=0
+        while used<tries and stuck<patience:
+            w=v.copy()
+            k=rng.integers(len(v),size=int(rng.integers(1,3)))
+            w[k]=rng.integers(lo[k],hi[k]+1)
+            stuck+=1
+            if (w==v).all() or (name=='network' and not 2<=w.sum()<=8):continue
+            other=test(w)
+            used+=1
+            if other>score+1e-13:stuck=0
+            if other>=score:v,score=w,other
+        if score>0:peaks[canonical(name,v)]=(score,used,v)
+    rows=[]
+    for score,index,v in sorted(peaks.values(),key=lambda p:-p[0])[:4]:
+        value,params,view=evaluate(name,v)
+        rows.append(dict(seed=330000000+j,index=index,score=float(value),params=params,
+                         view=np.asarray(view).round(4).tolist(),parents=[],novelty=None,method=method(j)))
+    return used,rows
+
+
+def duel(db,name):
+    """Paired comparison on the same candidate pools. Learning must earn its place."""
+    rows=np.array(db.execute('SELECT learned,plain FROM duels WHERE name=?',(name,)).fetchall(),float).reshape(-1,2)
+    if not len(rows):return dict(jobs=0,use='plain')
+    gap=rows[:,0]-rows[:,1]
+    error=float(gap.std()/np.sqrt(len(gap)))
+    use='learned' if len(gap)>=100 and gap.mean()>2*error else 'plain'
+    return dict(jobs=len(gap),learned=float(rows[:,0].mean()),plain=float(rows[:,1].mean()),
+                difference=float(gap.mean()),error=error,use=use)

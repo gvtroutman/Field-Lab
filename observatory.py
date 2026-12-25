@@ -11,6 +11,8 @@ PYTHON=ROOT/'.venv'/'sky'/('Scripts/python.exe' if os.name=='nt' else 'bin/pytho
 NAMES=('wise','tess','galaxy','roman')
 LIMIT=4
 INTERVAL=1200
+STAR_BATCHES=15   # Keep in step with transits.BATCHES, which needs the sky interpreter to import.
+STAR_INTERVAL=300
 
 
 class Observatory:
@@ -28,6 +30,11 @@ class Observatory:
         return {name:[json.loads(p.read_text()) for p in sorted(self.folder.glob(name+'-[0-3].json'))]
                 for name in NAMES}
 
+    def stars(self):
+        reports=[json.loads(p.read_text()) for p in self.folder.glob('transits-*.json')]
+        return dict(limit=STAR_BATCHES,batches=len(reports),
+                    rows=[dict(r,batch=b['batch'],processed=b['created']) for b in sorted(reports,key=lambda b:b['batch']) for r in b['rows']])
+
     def models(self):
         path=self.folder/'sky-models.json'
         return json.loads(path.read_text()) if path.exists() else {}
@@ -36,7 +43,7 @@ class Observatory:
         models=self.models()
         for data in models.values():data.get('model',{}).pop('weights',None)
         return dict(reports=self.reports(),models=models,active=self.active,paused=self.pause.exists(),
-                    failed=self.failed,enabled=self.enabled,limit=LIMIT)
+                    failed=self.failed,enabled=self.enabled,limit=LIMIT,stars=self.stars())
 
     def toggle(self):
         if not self.enabled:return False
@@ -54,7 +61,7 @@ class Observatory:
                     with (self.folder/'citizen.log').open('a') as log:
                         subprocess.run([str(PYTHON),str(ROOT/'sky_learning.py'),str(self.folder)],
                                        stdout=log,stderr=log,timeout=480)
-                return
+                return self.scan()
             with self.lock:
                 self.active=not self.pause.exists()
             if not self.active:
@@ -70,3 +77,27 @@ class Observatory:
             finally:
                 self.active=False
             time.sleep(INTERVAL)
+
+    def scan(self):
+        # After the four survey rounds, vet more stars. Each batch is saved, so a restart continues.
+        misses=0
+        for i in range(STAR_BATCHES):
+            while not (self.folder/f'transits-{i}.json').exists():
+                with self.lock:
+                    self.active=not self.pause.exists()
+                if not self.active:
+                    time.sleep(5)
+                    continue
+                try:
+                    with (self.folder/'citizen.log').open('a') as log:
+                        subprocess.run([str(PYTHON),str(ROOT/'transits.py'),str(self.folder),str(i)],
+                                       stdout=log,stderr=log,check=True,timeout=1200)
+                    self.failed=False
+                    misses=0
+                except (subprocess.SubprocessError,OSError):
+                    self.failed=True
+                    misses+=1
+                finally:
+                    self.active=False
+                if misses>=5:return
+                time.sleep(STAR_INTERVAL)

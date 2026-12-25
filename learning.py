@@ -131,7 +131,7 @@ def record(db, name, job, rows):
         return
     data = np.asarray(rows, dtype=float)
     if (data.ndim != 2 or data.shape[1] != len(FEATURES[name])+1 or
-            len(data) > (4 if name == 'shape' else 64) or
+            len(data) > (8 if name == 'shape' else 64) or
             not np.isfinite(data).all() or np.max(abs(data)) > 10000):
         raise ValueError('Invalid learning samples')
     db.execute('INSERT INTO samples(name,id,rows) VALUES(?,?,?)',

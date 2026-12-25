@@ -3,11 +3,12 @@
  const projects={
   wise:['Backyard Worlds','marckuchner/backyard-worlds-planet-9','NEOWISE detections','Motion in W2 observations. The first field includes known brown dwarf WISE 0855−0714.'],
   tess:['Planet Hunters TESS','nora-dot-eisner/planet-hunters-tess','light curve samples','Strongest periodic dip per star. A period search also finds noise and stellar variability.'],
+  stars:['Planet screening','nora-dot-eisner/planet-hunters-tess','stars checked','Each dip has to survive tests that rule out noise, starspots and paired stars. A survivor is a lead, not a planet.'],
   galaxy:['Galaxy Zoo','zookeeper/galaxy-zoo','vote records','Galaxy Zoo 2 classifications with split votes. Images from SDSS DR18.'],
   roman:['Roman Galaxy Zoo','zookeeper/galaxy-zoo/classify/workflow/32526','catalog entries','Roman commissioning preview centered on a two-filter detection. White ticks mark the center.']
  }
  const cards={}, storage='fieldlab-reviews-v1'
- let reviews=JSON.parse(localStorage.getItem(storage)||'{}'),entries=[],last='',models={}
+ let reviews={},vetted={},entries=[],last='',models={}
  $('citizenLink').onclick=()=>{$('overview').click()}
  function download(data,name){
   const a=document.createElement('a')
@@ -21,6 +22,8 @@
    model:models[e.key]?.model,forecast:models[e.key]?.predictions[e.id]}
  }
  function priority(e){
+  if(e.key==='stars')return e.row.verdict==='Worth a closer look'?100:50
+  if(e.key==='tess'&&vetted[e.row.title]?.verdict==='Set aside')return -1
   const report=models[e.key],model=report?.model,p=report?.predictions[e.id]
   if(!p||!model||model.surrogate>=model.baseline)return 0
   // Adjust the review order locally using similar reviewed objects in the same project.
@@ -37,8 +40,9 @@
  }
  function queue(){
   const follow=entries.filter(e=>reviews[e.id]?.status==='Follow up')
-  const pending=entries.filter(e=>!reviews[e.id]?.status).sort((a,b)=>priority(b)-priority(a))
-  $('reviewCount').textContent=pending.length+' awaiting review · '+follow.length+' for follow-up · '+(entries.length-pending.length)+' reviewed'
+  const settled=e=>e.key==='stars'&&['Set aside','Known planet'].includes(e.row.verdict)
+  const pending=entries.filter(e=>!reviews[e.id]?.status&&!settled(e)).sort((a,b)=>priority(b)-priority(a))
+  $('reviewCount').textContent=pending.length+' awaiting review · '+follow.length+' for follow-up · '+entries.filter(e=>reviews[e.id]?.status).length+' reviewed'
   $('queue').replaceChildren(new Option('Jump to a review…',''))
   for(const e of [...follow,...pending])$('queue').add(new Option((reviews[e.id]?.status?'★ ':'')+projects[e.key][0]+' · '+e.row.title,e.id))
   $('packet').disabled=!entries.length
@@ -100,7 +104,10 @@
   const [project,source,lookup]=card.querySelectorAll('a')
   const summary=document.createElement('details')
   summary.className='audit'
-  q('.actions').before(summary)
+  const vet=document.createElement('details')
+  vet.className='audit'
+  vet.innerHTML='<summary></summary><ul class="checks vet"></ul>'
+  q('.actions').before(vet,summary)
   project.href=base+url
   q('h2').textContent=title;q('p').textContent=desc
   picker.onchange=()=>show(picker.value)
@@ -115,7 +122,15 @@
    picker.value=id
    q('strong').textContent=r.metric
    graph(q('.figure'),key,r)
-   card.querySelectorAll('p')[1].textContent=r.note
+   const star=key==='stars'?r:key==='tess'?vetted[r.title]:null
+   card.querySelectorAll('p')[1].textContent=key==='tess'&&star?r.note.split('. ')[0]+'. Screening result: '+star.verdict+'.':r.note
+   vet.hidden=!star
+   if(star)vet.firstChild.textContent='Passed '+star.checks.filter(c=>c.passed).length+' of '+star.checks.length+' checks'+(star.checks.some(c=>c.passed===false)?'. Failed: '+star.checks.filter(c=>c.passed===false).map(c=>c.name.toLowerCase()).join(', '):'')
+   if(star)vet.lastChild.replaceChildren(...star.checks.map(c=>{
+    const li=document.createElement('li'),b=document.createElement('b'),s=document.createElement('span')
+    li.className=c.passed===true?'good':c.passed===false?'bad':'ok'
+    b.textContent=(c.passed===true?'✓ ':c.passed===false?'✕ ':'? ')+c.name;s.textContent=c.text;li.append(b,s);return li
+   }))
    q('code').textContent='RA '+r.ra.toFixed(6)+'° · Dec '+r.dec.toFixed(6)+'°'
    source.href=r.source||e.batch.source
    lookup.href='https://simbad.cds.unistra.fr/simbad/sim-coo?Coord='+encodeURIComponent(r.ra+' '+r.dec)+'&Radius='+(key==='wise'?120:3)+'&Radius.unit=arcsec'
@@ -123,13 +138,13 @@
    status.value=reviews[id]?.status||'';notes.value=reviews[id]?.notes||''
    status.onchange=notes.oninput=()=>{
     reviews[id]={status:status.value,notes:notes.value}
-    localStorage.setItem(storage,JSON.stringify(reviews));queue()
+    queue();clearTimeout(saving[id]);saving[id]=setTimeout(()=>saveReview(id),400)
    }
   }
   function refresh(batches){
    const id=picker.value,items=entries.filter(e=>e.key===key)
    picker.replaceChildren()
-   for(const e of items)picker.add(new Option('B'+e.batch.batch+' · '+e.row.title,e.id))
+   for(const e of items)picker.add(new Option((key==='stars'?e.row.verdict:'B'+e.batch.batch)+' · '+e.row.title,e.id))
    q('small').textContent=num(batches.reduce((n,b)=>n+b.count,0))+' '+unit+' · '+batches.length+(batches.length===1?' batch':' batches')
    for(const el of [status,notes,picker,q('button')])el.disabled=!items.length
    if(items.length)show(items.some(e=>e.id===id)?id:items[0].id)
@@ -147,16 +162,46 @@
    $('surveyToggle').textContent=complete?'Complete':data.paused?'Resume searches':'Pause searches'
    $('surveyState').textContent=total+' / '+4*data.limit+' archive searches · '+(complete?'Review ready':!data.enabled?'Archive environment unavailable':data.paused?'Paused after current batch':data.active?'Processing public data':data.failed?'Some sources unavailable. Retry scheduled.':'Next batch after a 20-minute break')
    models=data.models||{}
-   const stamp=JSON.stringify([Object.values(data.reports).map(bs=>bs.map(b=>b.created)),models])
+   const order=['Worth a closer look','Needs more data','Known planet','Set aside'],stars=data.stars
+   vetted=Object.fromEntries(stars.rows.map(r=>[r.title,r]))
+   if(complete&&stars.batches<stars.limit){
+    $('surveyToggle').disabled=!data.enabled
+    $('surveyToggle').textContent=data.paused?'Resume searches':'Pause searches'
+    $('surveyState').textContent='First survey complete. Planet screening: '+stars.batches+' of '+stars.limit+' batches · '+(data.paused?'Paused after current batch':data.active?'Checking stars now':data.failed?'A source was unavailable. Retry scheduled.':'Next batch in a few minutes')
+   }
+   const rows=stars.rows.map(r=>({...r,metric:r.verdict,note:(r.known.length?'Matches '+r.known.join(', ')+'. ':'')+'Dips every '+r.period.toFixed(3)+' days, '+Math.round(r.depth)+' ppm deep.'})).sort((a,b)=>order.indexOf(a.verdict)-order.indexOf(b.verdict)||b.snr-a.snr)
+   const stamp=JSON.stringify([Object.values(data.reports).map(bs=>bs.map(b=>b.created)),models,data.stars.batches])
    if(stamp===last)return
    entries=Object.entries(data.reports).flatMap(([key,bs])=>bs.flatMap(batch=>batch.rows.map((row,i)=>({key,batch,row,id:key+'-'+batch.batch+'-'+i}))))
+   entries.push(...rows.map(row=>({key:'stars',row,batch:{batch:row.batch,created:row.processed,source:row.source},id:'star-'+row.tic+'-'+row.sector})))
    updateRedLearning(models.red)
-   for(const key in cards)cards[key].refresh(data.reports[key])
+   const checked=[...new Set(rows.map(r=>r.batch))].map(b=>({count:rows.filter(r=>r.batch===b).length}))
+   for(const key in cards)cards[key].refresh(key==='stars'?checked:data.reports[key])
    queue()
    if(!last&&location.hash==='#citizen')$('citizen').scrollIntoView()
    last=stamp
   }catch(e){$('surveyState').textContent='Cannot load archive reports. Retrying…';console.error(e)}
  }
  $('surveyToggle').onclick=async()=>{await fetch('/citizen-toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});load()}
- load();setInterval(load,30000)
+ const saving={}
+ async function send(path,body){
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  if(!r.ok||!(await r.json()).ok)throw Error('Review not saved')
+ }
+ async function saveReview(id){
+  delete saving[id]
+  try{await send('/review',{id,...reviews[id]});if(!Object.keys(saving).length)$('reviewSaved').textContent='Saved.'}
+  catch(e){$('reviewSaved').textContent='Not saved yet. Retrying…';saving[id]??=setTimeout(()=>saveReview(id),4000)}
+ }
+ async function start(){
+  try{
+   // Move reviews out of this browser once. The browser copy stays as a backup.
+   const old=JSON.parse(localStorage.getItem(storage)||'null')
+   if(old&&!localStorage.getItem(storage+'-moved')){await send('/reviews-import',{reviews:old});localStorage.setItem(storage+'-moved','1')}
+  }catch(e){console.error(e)}
+  try{reviews=await(await fetch('/reviews.json')).json()}
+  catch(e){$('surveyState').textContent='Cannot load saved reviews. Retrying…';setTimeout(start,4000);return}
+  load();setInterval(load,30000)
+ }
+ start()
 })()

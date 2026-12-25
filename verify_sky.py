@@ -35,6 +35,20 @@ def verify():
             json.dumps(report,allow_nan=False)
             assert all(v['priority']>=0 for v in report['predictions'].values())
             print(name,model['samples'],'observations, holdout and forecasts PASS')
+    # Confirmed planets must pass every check the data can decide. A varying star must not.
+    import transits
+    planets=0
+    for path in sorted(c.ROOT.glob('tess*_lc.fits')):
+        x,raw,star=transits.read(path)
+        row=transits.vet(x,raw,star)
+        if star['tic'] in [t for t,_ in c.TARGETS]:
+            assert all(v['passed'] is not False for v in row['checks']),(star,row['checks'])
+            assert transits.near(x,transits.flatten(raw),row['period'],row['duration'])[1]>=7
+            planets+=1
+        if star['tic']==231671734:
+            assert {v['name']:v['passed'] for v in row['checks']}['Not the star itself varying'] is False
+    assert planets==4
+    print('Planet screening on four confirmed planets PASS')
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
         with patch('observatory.PYTHON',Path(c.__file__)),patch('threading.Thread.start'):

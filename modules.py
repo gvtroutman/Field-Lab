@@ -53,7 +53,7 @@ def catalog():
     refs=geo.bank(history)
     return history,refs,np.array([r['sig'][:-1] for r in refs.values()])
 
-def shapes(job,*,samples=None,policy=None):
+def shapes(job,*,samples=None,policy=None,tally=None):
     history,refs,bank=catalog()
     seed=20700000000000+job
     pool=[]
@@ -68,7 +68,13 @@ def shapes(job,*,samples=None,policy=None):
     if not pool:
         return 48,results
     features=[[gap,*sig[[0,7,25,28]].tolist()] for gap,_,_,sig in pool]
-    for k in learning.select_shapes(policy,features,job):
+    # The plain rule sends the four largest gaps. A comparison job checks both rules' picks.
+    mode=(policy or {}).get('mode','plain')
+    picks={'plain':[int(k) for k in learning.select_shapes(None,features,job)]}
+    if mode!='plain':picks['learned']=[int(k) for k in learning.select_shapes(policy,features,job)]
+    chosen=picks['learned'] if mode=='learned' else list(dict.fromkeys(sum(picks.values(),[])))
+    good=set()
+    for k in chosen:
         _,i,s,coarse=pool[k]
         if samples is not None:
             samples.append([*features[k],0.])
@@ -82,8 +88,11 @@ def shapes(job,*,samples=None,policy=None):
         if samples is not None:
             samples[-1][-1]=float(gap)
         passed=ok and geo.assess(s,refs,history,coarse) is not None
+        if passed:good.add(k)
         results.append(dict(seed=seed,index=i,score=gap,handles=g,nearest=near['name'],
                       distance=near['distance'],passed=passed,sig=sig.tolist()))
+    if tally is not None and mode=='both':
+        tally.update({name:len(good.intersection(ks)) for name,ks in picks.items()})
     return 48,results
 
 def model(seed,index):

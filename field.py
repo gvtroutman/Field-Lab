@@ -9,6 +9,7 @@ import research
 import observatory
 import desk
 import learning
+import workshop
 ROOT=m.ROOT
 lock=threading.RLock()
 workers={}
@@ -34,6 +35,7 @@ def init(folder):
         db.execute('INSERT OR IGNORE INTO settings VALUES(?,1)',(name,))
         db.execute('INSERT OR IGNORE INTO leaders VALUES(?,?)',(name,'[]'))
     research.setup(db)
+    workshop.setup(db)
     for name in research.CONTROLS:
         rows=leaders(name)
         for item in rows:research.check(name,item)
@@ -105,10 +107,14 @@ def claim(w):
         db.execute('INSERT OR REPLACE INTO jobs VALUES(?,?,?,?,NULL,NULL)',(name,j,ticket,time.time()+120))
         workers[w]=(time.time(),name+' / '+str(j))
         job=dict(name=name,id=j,lease=ticket)
-        if name in research.BOUNDS:
+        if research.climbing(name,j):
+            job['climb']=research.climb_start(db,name,j,leaders(name))
+        elif name in research.BOUNDS:
             job['plan']=research.plan(db,name,j,leaders(name),model)
         if model and name=='shape':
-            job['policy']={'weights':model['weights']}
+            # Every fourth job tests both rules on the same shapes. The others use whichever is ahead.
+            mode='both' if j%4==0 else research.duel(db,name)['use']
+            job['policy']={'weights':model['weights'],'mode':mode}
         return job
     return {}
 
@@ -123,11 +129,18 @@ def finish(d):
         return False
     n,items=d['result']
     expected={'shape':48,'color':min(64,33**3-j*64)*33**3}.get(name,m.experiments.BATCH)
+    climbing=research.climbing(name,j)
+    if climbing:expected=m.experiments.TRIES
     if n!=expected:raise ValueError('bad range')
     previous=leaders(name)
     if name in research.BOUNDS:
         if any('parents' not in item for item in items):raise ValueError('update worker')
-        research.record(db,name,j,bool(items and (not previous or items[0]['score']>previous[0]['score'])))
+        research.credit(db,name,j,n,items)
+        if not climbing:research.record(db,name,j,bool(items and (not previous or items[0]['score']>previous[0]['score'])))
+    if name=='shape':
+        workshop.remember(db,items)
+        tally=d.get('tally')
+        if tally:db.execute('INSERT OR REPLACE INTO duels VALUES(?,?,?,?)',(name,j,int(tally['learned']),int(tally['plain'])))
     if name in research.CONTROLS:
         for item in items:research.check(name,item)
     data=json.dumps(merge(name,previous+items),allow_nan=False)
@@ -143,7 +156,8 @@ def status():
         limit=m.MODULES[name][1]
         out[name]=dict(on=on,n=n,jobs=count,top=leaders(name),limit=limit,done=count==limit)
         if name in research.CONTROLS:out[name]['reference']=research.reference(name)
-        if name in research.BOUNDS:out[name]['memory']=research.stats(db,name)
+        if name in research.BOUNDS:out[name].update(memory=research.stats(db,name),methods=research.methods(db,name))
+        if name=='shape':out[name]['duel']=research.duel(db,name)
         model=learning.current(db,name)
         if model:model.pop('weights')
         trained=db.execute('SELECT count(*) FROM samples WHERE name=?',(name,)).fetchone()[0]
@@ -176,6 +190,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(file.read_bytes(),'application/zip' if file.suffix=='.zip' else 'text/html; charset=utf-8')
         if self.path=='/roman.json':
             return self.send(json.loads(sky.read_text()) if sky.exists() else None)
+        if self.path=='/workshop.js':
+            return self.send((ROOT/'workshop.js').read_bytes(),'text/javascript; charset=utf-8')
+        if self.path in tools.GET:
+            body,kind=tools.get(self.path)
+            if body is None:return self.send_error(404)
+            return self.send(body,kind or 'application/json')
+        if self.path.startswith('/shape/'):
+            try:
+                _,_,seed,index,kind=self.path.split('/')
+                body,mime=tools.shape_file(int(seed),int(index),kind.removesuffix('.stl'))
+            except ValueError:return self.send_error(404)
+            return self.send(body,mime or 'application/json')
         if self.path=='/citizen.json':
             return self.send(science.state())
         if self.path=='/citizen.js':
@@ -190,6 +216,9 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path=='/archive.json':
                     out['citizen']=science.reports()
                     out['skyModels']=science.models()
+                    out['stars']=science.stars()
+                    out['reviews']=tools.reviews()
+                    out['measurements']=tools.measurements()
                     if sky.exists():out['roman']=json.loads(sky.read_text())
                     out['observations']=[(a,b,json.loads(c)) for a,b,c in db.execute('SELECT name,id,rows FROM samples ORDER BY seq')]
                     out['features']=learning.FEATURES
@@ -210,11 +239,17 @@ class Handler(BaseHTTPRequestHandler):
         if not self.valid() or self.headers.get('Content-Type')!='application/json':return self.send_error(403)
         origin=self.headers.get('Origin')
         if origin and origin!='http://'+self.headers['Host']:return self.send_error(403)
-        if self.path not in ('/toggle','/citizen-toggle','/research-run') and not secrets.compare_digest(self.headers.get('X-Worker',''),key):return self.send_error(403)
+        if self.path not in ('/toggle','/citizen-toggle','/research-run','/goal.stl',*tools.POST) and not secrets.compare_digest(self.headers.get('X-Worker',''),key):return self.send_error(403)
         try:
             size=int(self.headers['Content-Length'])
             if not 0<size<100000:raise ValueError()
             d=json.loads(self.rfile.read(size))
+            if self.path in tools.POST or self.path=='/goal.stl':
+                # Slow work stays outside the queue lock. The message is written for the person using the page.
+                try:
+                    if self.path=='/goal.stl':return self.send(tools.goal_file(d),'model/stl')
+                    return self.send(dict(ok=True,result=tools.post(self.path,d)))
+                except (ValueError,KeyError,TypeError,StopIteration) as e:return self.send(dict(ok=False,error=str(e) or 'Check the values'))
             with lock,db:
                 if self.path=='/claim':out=claim(d['worker'])
                 elif self.path=='/finish':out=finish(d)
@@ -231,10 +266,15 @@ class Handler(BaseHTTPRequestHandler):
 
 def compute(job):
     samples=job['samples']=[]
+    if 'climb' in job:return research.climb(job['name'],job['id'],job['climb'])
     if 'plan' in job:return research.run(job['name'],job['id'],job['plan'],samples)
     run=m.MODULES[job['name']][0]
     if job['name']=='emergence':return run(job['id'],samples=samples)
-    return run(job['id'],samples=samples,policy=job.pop('policy',None))
+    policy=job.pop('policy',None)
+    if job['name']=='shape':
+        job['tally']={}
+        return run(job['id'],samples=samples,policy=policy,tally=job['tally'])
+    return run(job['id'],samples=samples,policy=policy)
 
 def work(token,label):
     urlopen=build_opener(ProxyHandler({})).open
@@ -267,6 +307,7 @@ if __name__=='__main__':
     init(args.data)
     science=observatory.Observatory(sky.parent)
     reports=desk.Desk(args.data)
+    tools=workshop.Workshop(db,lock,args.data)
     print('Field Lab',url,flush=True)
     children=[]
     try:

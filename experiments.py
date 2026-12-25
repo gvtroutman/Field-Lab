@@ -5,6 +5,8 @@ from itertools import combinations
 
 BATCH = 32
 LIMIT = 4608
+CLIMBS = 16      # Hill-climbing jobs that follow the broad search
+TRIES = 4096     # Designs tested by each climbing job
 
 
 def thermal(rng, _, design=None, test=False):
@@ -160,5 +162,5 @@ def run(name, job, *, samples=None):
     return BATCH, sorted(rows,key=lambda r:-r['score'])[:3]
 
 
-MODULES = {name:(partial(run,name), 2**18//BATCH if name=='emergence' else LIMIT)
+MODULES = {name:(partial(run,name), 2**18//BATCH if name=='emergence' else LIMIT+CLIMBS)
            for name in EXPERIMENTS}
