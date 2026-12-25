@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 import citizen as c
+import sky_learning
 from observatory import Observatory
 
 def verify():
@@ -23,6 +24,17 @@ def verify():
             if name=='roman':
                 assert all((c.ROOT/r['preview']).exists() for r in actual['rows'])
             print(name,actual['count'],len(actual['rows']),'PASS')
+        for name in sky_learning.SPECS:
+            report=getattr(sky_learning,name)(c.ROOT)
+            if report['samples']<12 or report['groups']<4:
+                assert 'model' not in report
+                continue
+            model=report['model']
+            assert 0<model['holdout']<model['samples']
+            assert len(model['weights'])==16 and model['formula']
+            json.dumps(report,allow_nan=False)
+            assert all(v['priority']>=0 for v in report['predictions'].values())
+            print(name,model['samples'],'observations, holdout and forecasts PASS')
     import tempfile
     with tempfile.TemporaryDirectory() as folder:
         with patch('observatory.PYTHON',Path(c.__file__)),patch('threading.Thread.start'):

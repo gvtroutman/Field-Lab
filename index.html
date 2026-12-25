@@ -47,6 +47,7 @@ nav{margin-top:14px}
  <article id=review>
   <div class=row><h2>Zooniverse review desk</h2><a href="https://www.zooniverse.org/projects" target=_blank rel=noopener>Explore projects ↗</a></div>
   <p id=reviewCount></p>
+  <p>Follow-ups come first. Remaining objects are ordered by model disagreement and unexpected measurements when the model beats its baseline.</p>
   <div class=row><select id=queue aria-label="Local review queue"></select><button id=packet>Export reviews ↓</button></div>
   <p>Independent local searches. Decisions stay in this browser. Use the official projects to volunteer. Nothing is submitted automatically.</p>
  </article>
@@ -57,14 +58,20 @@ nav{margin-top:14px}
  <div id=skydata>
   <div><canvas width=900 height=460 id=plot aria-label="Two Roman color indices in magnitudes for matched sources"></canvas>
   <p id=skycount></p></div>
-  <div><div class=row><label for=target>Review candidate</label><select id=target></select></div>
+  <div><div class=row><label for=target>Review candidate</label><select id=target></select><button hidden id=nextRed>Next by model priority</button></div>
   <p id=pos></p><p id=photometry></p><code id=labels></code>
+  <details id=redModel class=audit hidden></details>
   <p>Dust, blending or calibration can also produce red colors. Both measurement methods use the same observations.</p>
   <a id=lookup target=_blank rel=noopener>Search SIMBAD ↗</a> <a href="/roman.json" download="Roman-1059.json">Measurements ↓</a>
   <a href="https://mast.stsci.edu/search/ui/#/roman/wfi" target=_blank rel=noopener>MAST ↗</a></div>
  </div>
 </article>
-<section id=detail hidden><p id=hint></p><div class=cards id=cards></div></section>
+<style>#learning{margin-top:16px}#formula{overflow-wrap:anywhere;display:block;margin:12px 0;color:#aff8dd}#quality{margin-bottom:0}</style>
+<section id=detail hidden><article id=learning>
+<div class=row><h2>Learning</h2><small id=phase></small></div>
+<code id=formula></code><p id=quality></p>
+</article>
+<p id=hint></p><div class=cards id=cards></div></section>
 <h2>Progress and controls</h2><div class=metrics id=metrics></div>
 <dialog id=promptBox><h2>Afterimage trial</h2><p>Look at the dot for 20 seconds, then another 6 seconds as the field changes. Blink normally. Use comfortable brightness and stop if uncomfortable. Let afterimages fade between trials.</p><div class=row><button id=cancel>Back</button><button id=play>Start trial</button></div></dialog>
 <div hidden id=trial><div id=disc></div><button id=stop>Stop</button></div>
@@ -137,7 +144,7 @@ const captions={
  emergence:'Match to target activity and boundary rates. Grid shown at step 48.'
 }
 function audit(card,x,r){
- let box=card.querySelector('.audit')
+ let box=card.querySelector('.audit:not(.model)')
  if(!r?.check){if(box)box.remove();return}
  if(!box){
   box=document.createElement('details')
@@ -156,6 +163,19 @@ function audit(card,x,r){
  }
  box.querySelector('div').innerText=lines.join('\n')
 }
+function modelSummary(box,model,observed,forecast){
+ const fmt=v=>Number(v.toPrecision(4)).toString()
+ const text=model?model.target+' ≈ '+model.formula+'\n'+num(model.samples)+' samples · '+num(model.holdout)+' held out\nMean absolute error · model '+fmt(model.surrogate)+' · formula '+fmt(model.symbolic)+' · constant '+fmt(model.baseline)+
+  (forecast?'\nPredicted '+fmt(forecast.estimate)+' · measured '+fmt(forecast.observed)+' · ensemble spread '+fmt(forecast.spread):''):'Waiting for more data'
+ if(box.dataset.report===text)return
+ box.dataset.report=text
+ const summary=document.createElement('summary'),body=document.createElement('div')
+ summary.textContent=!model?'Learning · '+observed+' batches':model.baseline>model.surrogate?
+  'Model error '+(100*(1-model.surrogate/model.baseline)).toFixed(1)+'% below baseline':'Model did not beat baseline'
+ body.style.cssText='white-space:pre-line;overflow-wrap:anywhere'
+ body.textContent=text
+ box.replaceChildren(summary,body)
+}
 const panels=Object.entries(captions).map(([name,caption])=>{
  const card=document.createElement('article')
  card.innerHTML='<div class=row><h2></h2><strong></strong></div><canvas width=480 height=320></canvas><div class=row><small></small><span>Rank </span></div><p></p><code></code>'
@@ -167,6 +187,9 @@ const panels=Object.entries(captions).map(([name,caption])=>{
  card.querySelector('h2').textContent=title
  card.querySelector('p').textContent=caption
  $('micro').append(card)
+ const summary=document.createElement('details')
+ summary.className='audit model'
+ card.append(summary)
  let rank=0,last=''
  const buttons=[0,1,2].map(i=>{
   const button=document.createElement('button')
@@ -201,6 +224,7 @@ const panels=Object.entries(captions).map(([name,caption])=>{
    }else draw(card,r,name)
   }
   last=key
+  modelSummary(summary,x.learning,x.observed)
   audit(card,x,r)
  }
  return update
@@ -240,6 +264,16 @@ function render(){
   panels.forEach(update=>update())
   return
  }
+ const {learning:model,observed,warmup,done}=state[tab]
+ $('phase').textContent=model?(done?'FINAL MODEL':'ADAPTIVE SEARCH'):(done?'SCAN COMPLETE':'COLLECTING DATA')
+ $('formula').textContent=model?model.target+' ≈ '+model.formula:observed+' / '+warmup+' training batches'
+ if(model){
+   const fmt=v=>Number(v.toPrecision(4)).toString()
+   const beats=model.symbolic<model.baseline
+   $('quality').textContent='Fit at batch '+model.batches+' · '+num(model.samples)+' observations · '+num(model.holdout)+' held out for evaluation. Mean absolute error (lower is better) — surrogate '+fmt(model.surrogate)+' · formula '+fmt(model.symbolic)+' · constant '+fmt(model.baseline)+'. '+(beats?'Exploratory formula.':'Formula did not beat the constant baseline.')+(model.surrogate>=model.baseline?' Surrogate did not beat the baseline.':'')
+ }else{
+   $('quality').textContent=done?'No additional batches remain.':'The model trains on completed simulations and refits every four batches. Predictions guide selection only.'
+ }
  const list=state[tab].top,id=tab+JSON.stringify(list)
  if(id===prior)return
  prior=id
@@ -276,7 +310,20 @@ function end(){clearTimeout(timer);$('trial').hidden=true}
 $('stop').onclick=end
 document.onvisibilitychange=()=>{if(document.hidden)end()}
 document.onkeydown=e=>{if(e.key==='Escape')end()}
-let skyReport
+let skyReport,redLearning
+function updateRedLearning(report){
+ redLearning=report
+ if(!report?.model||!skyReport)return
+ $('redModel').hidden=false
+ modelSummary($('redModel'),report.model,report.groups,report.predictions[$('target').value])
+ const order=Object.keys(report.predictions).sort((a,b)=>report.predictions[b].priority-report.predictions[a].priority)
+ $('nextRed').hidden=order.length<2||report.model.surrogate>=report.model.baseline
+ $('nextRed').onclick=()=>{
+  const target=$('target')
+  target.value=order[(order.indexOf(target.value)+1)%order.length]
+  target.onchange()
+ }
+}
 function showSky(data){
  if(!data)return
  skyReport=data
@@ -295,6 +342,7 @@ function showSky(data){
   ctx.fillStyle=color;ctx.beginPath();ctx.arc(...xy(p),size,0,2*Math.PI);ctx.fill()
  }
  $('target').onchange=()=>{
+  updateRedLearning(redLearning)
   const r=rows[Number($('target').value)]
   ctx.fillStyle='#101b1c';ctx.fillRect(0,0,900,460)
   ctx.font='21px system-ui';ctx.fillStyle='#b7cfcb'

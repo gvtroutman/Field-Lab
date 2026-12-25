@@ -7,7 +7,7 @@
   roman:['Roman Galaxy Zoo','zookeeper/galaxy-zoo/classify/workflow/32526','catalog entries','Roman commissioning preview centered on a two-filter detection. White ticks mark the center.']
  }
  const cards={}, storage='fieldlab-reviews-v1'
- let reviews=JSON.parse(localStorage.getItem(storage)||'{}'),entries=[],last=''
+ let reviews=JSON.parse(localStorage.getItem(storage)||'{}'),entries=[],last='',models={}
  $('citizenLink').onclick=()=>{$('overview').click()}
  function download(data,name){
   const a=document.createElement('a')
@@ -17,11 +17,27 @@
  }
  function evidence(e){
   return {project:projects[e.key][0],workflow:base+projects[e.key][1],source:e.row.source||e.batch.source,batch:e.batch.batch,
-   processed:new Date(e.batch.created*1000).toISOString(),review:reviews[e.id]||{},measurement:e.row}
+   processed:new Date(e.batch.created*1000).toISOString(),review:reviews[e.id]||{},measurement:e.row,
+   model:models[e.key]?.model,forecast:models[e.key]?.predictions[e.id]}
+ }
+ function priority(e){
+  const report=models[e.key],model=report?.model,p=report?.predictions[e.id]
+  if(!p||!model||model.surrogate>=model.baseline)return 0
+  // Adjust the review order locally using similar reviewed objects in the same project.
+  let weight=0,votes=0
+  for(const other of entries){
+   if(other.key!==e.key)continue
+   const status=reviews[other.id]?.status,q=report.predictions[other.id]
+   if(!q||!['Follow up','Known object','Likely artifact'].includes(status))continue
+   const w=1/(1+Math.abs(p.estimate-q.estimate)/model.baseline+Math.abs(p.priority-q.priority))
+   votes+=w*(status==='Follow up'?1:-1)
+   weight+=w
+  }
+  return p.priority+votes/(1+weight)
  }
  function queue(){
   const follow=entries.filter(e=>reviews[e.id]?.status==='Follow up')
-  const pending=entries.filter(e=>!reviews[e.id]?.status)
+  const pending=entries.filter(e=>!reviews[e.id]?.status).sort((a,b)=>priority(b)-priority(a))
   $('reviewCount').textContent=pending.length+' awaiting review · '+follow.length+' for follow-up · '+(entries.length-pending.length)+' reviewed'
   $('queue').replaceChildren(new Option('Jump to a review…',''))
   for(const e of [...follow,...pending])$('queue').add(new Option((reviews[e.id]?.status?'★ ':'')+projects[e.key][0]+' · '+e.row.title,e.id))
@@ -82,6 +98,9 @@
   card.innerHTML='<div class=row><h2></h2><strong></strong></div><small></small><select aria-label="Observation"></select><div class=figure></div><p></p><p></p><code></code><div class="row actions"><a target=_blank rel=noopener>Project ↗</a><a target=_blank rel=noopener>Source ↗</a><a target=_blank rel=noopener>SIMBAD ↗</a><button>Evidence ↓</button></div><select aria-label="Review decision"><option value="">Unreviewed</option><option>Follow up</option><option>Known object</option><option>Likely artifact</option><option>Reviewed</option></select><input maxlength=500 placeholder="Local review notes" aria-label="Review notes">'
   const q=s=>card.querySelector(s),[picker,status]=card.querySelectorAll('select'),notes=q('input')
   const [project,source,lookup]=card.querySelectorAll('a')
+  const summary=document.createElement('details')
+  summary.className='audit'
+  q('.actions').before(summary)
   project.href=base+url
   q('h2').textContent=title;q('p').textContent=desc
   picker.onchange=()=>show(picker.value)
@@ -90,6 +109,9 @@
    const e=entries.find(v=>v.id===id)
    if(!e)return
    const r=e.row
+   const report=models[key]
+   summary.hidden=!report?.model
+   if(report?.model)modelSummary(summary,report.model,report.groups,report.predictions[id])
    picker.value=id
    q('strong').textContent=r.metric
    graph(q('.figure'),key,r)
@@ -124,9 +146,11 @@
    $('surveyToggle').disabled=complete||!data.enabled
    $('surveyToggle').textContent=complete?'Complete':data.paused?'Resume searches':'Pause searches'
    $('surveyState').textContent=total+' / '+4*data.limit+' archive searches · '+(complete?'Review ready':!data.enabled?'Archive environment unavailable':data.paused?'Paused after current batch':data.active?'Processing public data':data.failed?'Some sources unavailable. Retry scheduled.':'Next batch after a 20-minute break')
-   const stamp=JSON.stringify(Object.values(data.reports).map(bs=>bs.map(b=>b.created)))
+   models=data.models||{}
+   const stamp=JSON.stringify([Object.values(data.reports).map(bs=>bs.map(b=>b.created)),models])
    if(stamp===last)return
    entries=Object.entries(data.reports).flatMap(([key,bs])=>bs.flatMap(batch=>batch.rows.map((row,i)=>({key,batch,row,id:key+'-'+batch.batch+'-'+i}))))
+   updateRedLearning(models.red)
    for(const key in cards)cards[key].refresh(data.reports[key])
    queue()
    if(!last&&location.hash==='#citizen')$('citizen').scrollIntoView()

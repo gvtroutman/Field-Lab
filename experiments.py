@@ -4,7 +4,7 @@ from functools import partial
 from itertools import combinations
 
 BATCH = 32
-LIMIT = 4096
+LIMIT = 4608
 
 
 def thermal(rng, _, design=None, test=False):
@@ -143,7 +143,7 @@ def emergence(rng, number, design=None, test=False):
 EXPERIMENTS = {fn.__name__:fn for fn in (thermal,water,lattice,acoustic,network,emergence)}
 
 
-def run(name, job):
+def run(name, job, *, samples=None):
     seed = 320000000 + job
     rng = np.random.default_rng(seed)
     rows = []
@@ -152,6 +152,9 @@ def run(name, job):
         if result is None:
             continue
         score, params, view = result
+        if samples is not None and name=='emergence':
+            from learning import rule_features
+            samples.append([*rule_features(job*BATCH+index).tolist(),float(score)])
         rows.append(dict(seed=seed,index=index,score=float(score),params=params,
                          view=np.asarray(view).round(4).tolist()))
     return BATCH, sorted(rows,key=lambda r:-r['score'])[:3]

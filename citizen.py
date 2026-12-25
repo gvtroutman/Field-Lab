@@ -247,3 +247,5 @@ def batch(i):
 
 if __name__=='__main__':
     batch(int(sys.argv[2]) if len(sys.argv)>2 else 0)
+    from sky_learning import build
+    build(ROOT)

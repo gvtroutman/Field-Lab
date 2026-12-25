@@ -4,6 +4,7 @@ from itertools import combinations
 import json
 import numpy as np
 import experiments as exp
+import learning
 
 BOUNDS = {
     'thermal': ([0]*12, [9]*12),
@@ -114,7 +115,7 @@ def propose(name, rng, parents, guided, stale):
     return v, f'{a}+{b}'
 
 
-def plan(db,name,j,leaders):
+def plan(db,name,j,leaders,model=None):
     # A lease retry reuses exactly the same inputs even after the leaders change.
     saved = db.execute('SELECT parents FROM cohorts WHERE name=? AND job=?',(name,j)).fetchone()
     if saved:
@@ -131,7 +132,9 @@ def plan(db,name,j,leaders):
     for slot in range(exp.BATCH):
         for attempt in range(2048):
             guided = bool(parents) and slot < max(8,26-stale) and attempt<6
-            v,origin = propose(name,rng,parents,guided,stale)
+            draws=4 if model and slot%4 and attempt<3 else 1
+            options=[propose(name,rng,parents,guided,stale) for _ in range(draws)]
+            v,origin=choose(name,options,model,slot)
             blob = canonical(name,v)
             if db.execute('INSERT OR IGNORE INTO proposals VALUES(?,?,?,?,?)',
                           (name,j,slot,blob,origin)).rowcount:
@@ -144,13 +147,15 @@ def plan(db,name,j,leaders):
     return dict(parents=source,designs=designs)
 
 
-def run(name,j,plan):
+def run(name,j,plan,samples=None):
     parents = plan['parents']
     bank = np.array([p[2] for p in parents])
     lo,hi = map(np.array,BOUNDS[name])
     rows = []
     for i,(v,origin) in enumerate(plan['designs']):
         result = evaluate(name,v)
+        if samples is not None:
+            samples.append([*map(float,features(name,v)),float(result[0]) if result else 0.])
         if result is None:
             continue
         score,params,view = result
@@ -177,3 +182,37 @@ def stats(db,name):
     stale,batches,guided,skipped = db.execute(
         'SELECT stale,batches,guided,skipped FROM memory WHERE name=?',(name,)).fetchone()
     return dict(stale=stale,batches=batches,guided=guided,skipped=skipped)
+
+def features(name,v):
+    v=np.asarray(v,dtype=float)
+    if name=='thermal':
+        return [v.mean(),v.std(),abs(np.diff(v)).mean(),(v==0).mean()]
+    if name=='water':
+        a=v.reshape(10,13)
+        inward=a*np.sign(6-np.arange(13))
+        return [inward.mean(),inward[-3:].mean(),(a==0).mean(),(inward[:,5:8]<0).mean()]
+    if name=='lattice':
+        cells=np.zeros((3,3))
+        for bit,(a,b) in zip(v,DIAGONALS):
+            cells[a//4,min(a%4,b%4)]+=bit
+        return [v.sum(),cells[0].sum(),cells[-1].sum(),(cells==0).sum()]
+    if name=='acoustic':
+        r,d,n=v.reshape(3,4)
+        return [r.mean(),d.mean(),n.mean(),(r/np.sqrt(d*(n+1.7*r))).std()]
+    if name=='network':
+        degree=np.zeros(12)
+        length=0
+        for k in np.flatnonzero(v):
+            i,j=CHORDS[k]
+            degree[[i,j]]+=1
+            length+=2*np.sin(np.pi*(j-i)/12)
+        return [v.sum(),length,(degree>0).sum(),degree.max()]
+    raise ValueError(name)
+
+
+def choose(name,options,model,slot):
+    # Alternate exploitation, disagreement and unfiltered draws.
+    if len(options)==1:return options[0]
+    mean,std=learning.predict(name,model,[features(name,v) for v,_ in options])
+    priority=std if slot%4==1 else mean+std
+    return options[int(np.argmax(priority))]

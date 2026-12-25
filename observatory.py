@@ -28,8 +28,14 @@ class Observatory:
         return {name:[json.loads(p.read_text()) for p in sorted(self.folder.glob(name+'-[0-3].json'))]
                 for name in NAMES}
 
+    def models(self):
+        path=self.folder/'sky-models.json'
+        return json.loads(path.read_text()) if path.exists() else {}
+
     def state(self):
-        return dict(reports=self.reports(),active=self.active,paused=self.pause.exists(),
+        models=self.models()
+        for data in models.values():data.get('model',{}).pop('weights',None)
+        return dict(reports=self.reports(),models=models,active=self.active,paused=self.pause.exists(),
                     failed=self.failed,enabled=self.enabled,limit=LIMIT)
 
     def toggle(self):
@@ -43,7 +49,12 @@ class Observatory:
         while True:
             for i in range(LIMIT):
                 if not all((self.folder/f'{name}-{i}.json').exists() for name in NAMES):break
-            else:return
+            else:
+                if not (self.folder/'sky-models.json').exists() and not self.pause.exists():
+                    with (self.folder/'citizen.log').open('a') as log:
+                        subprocess.run([str(PYTHON),str(ROOT/'sky_learning.py'),str(self.folder)],
+                                       stdout=log,stderr=log,timeout=480)
+                return
             with self.lock:
                 self.active=not self.pause.exists()
             if not self.active:
