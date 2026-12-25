@@ -68,7 +68,10 @@ code{font:11.5px/1.6 Consolas,monospace;overflow-wrap:anywhere}
 strong{color:#c2b6ff}
 aside{position:fixed;inset:0 auto 0 0;width:var(--rail);display:flex;flex-direction:column;padding:0 14px 16px;background:var(--side);border-right:1px solid var(--line);z-index:10;overflow:auto;scrollbar-width:thin}
 .brand{display:flex;align-items:center;gap:10px;min-height:69px;padding:0 10px;font-size:21px;font-weight:650;letter-spacing:-.055em}
-.brand svg{width:31px;height:31px}
+.brand svg{width:34px;height:34px}
+#compactLogo{display:none}
+@media(max-width:940px){#compactLogo{display:block;width:28px;height:28px;margin-right:auto}}
+@media(max-width:355px){#compactLogo{display:none}}
 nav{display:flex;align-items:stretch;flex-direction:column;gap:3px;margin:0}
 nav button,nav a{font-size:13.5px;font-weight:500;justify-content:flex-start;padding:10px 12px;color:#b0b3c2;background:transparent;border:0;gap:12px;white-space:nowrap}
 nav button.active,nav a.active{color:#c9bcff;background:#2a253f}
@@ -210,7 +213,14 @@ article,dialog{background:var(--panel);border:1px solid var(--line);border-radiu
 </style>
 <div id=shade></div>
 <aside id=sidebar>
-<div class=brand><svg viewBox="0 0 36 36" fill="none" stroke="#b39bff" stroke-width="3"><ellipse cx="18" cy="18" rx="15" ry="6" transform="rotate(-45 18 18)"/><ellipse cx="18" cy="18" rx="15" ry="6" transform="rotate(45 18 18)"/><circle cx="18" cy="18" r="2.6" fill="#e5ddff" stroke="none"/></svg>Field Lab</div>
+<div class=brand>
+<svg id="flask" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" aria-hidden="true">
+ <path d="M15.5 4v9L4.6 31.4A3 3 0 0 0 7.2 36h25.6a3 3 0 0 0 2.6-4.6L24.5 13V4" fill="#1b172b" stroke="#c5b5ff" stroke-width="3.2" stroke-linejoin="round"/>
+ <path d="M13 4h14" stroke="#dfd6ff" stroke-width="3.5" stroke-linecap="round"/>
+ <path d="M9 32l5.5-9.4c4.8 2.6 7.4-2.7 11.3-.6l5.4 10Z" fill="#aa8aff"/>
+ <circle cx="18" cy="28" r="1.7" fill="#e9e1ff"/>
+ <circle cx="21.5" cy="18.5" r="1.65" fill="#aa8aff"/>
+</svg>Field Lab</div>
 <nav aria-label="Workspace"><div class=sectionLabel>Workspace</div><button id=overview class=active>Overview</button><button id=deskButton>Research desk</button><a id=citizenLink href="#citizen">Citizen science</a><a id=skyLink href="#sky" hidden>Roman telescope</a><div class=sectionLabel>Laboratories</div></nav>
 <div id=engine><a href="#controls" id=controlLink>Progress &amp; controls</a><p id=nodes></p></div>
 </aside>
@@ -272,6 +282,17 @@ article,dialog{background:var(--panel);border:1px solid var(--line);border-radiu
 <div hidden id=trial><div id=disc></div><button id=stop>Stop</button></div>
 <script>
 const $=id=>document.getElementById(id),num=n=>n.toLocaleString('en-US')
+const logoURI='data:image/svg+xml;charset=utf-8,'+encodeURIComponent($('flask').outerHTML)
+const favicon=document.createElement('link')
+favicon.rel='icon'
+favicon.type='image/svg+xml'
+favicon.href=logoURI
+document.head.append(favicon)
+const compactLogo=new Image()
+compactLogo.id='compactLogo'
+compactLogo.alt='Field Lab'
+compactLogo.src=logoURI
+$('menu').after(compactLogo)
 let tab='overview',state,prior='',choice,timer
 const labs={
  shape:['Geometric gap against 204 references. Passes rank first. All forms still require novelty review.'],
