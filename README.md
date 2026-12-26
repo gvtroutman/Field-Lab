@@ -1,4 +1,4 @@
-﻿# Field Lab 0.5
+﻿# Qwxrk Lab 0.5
 
 [Qwxrk Lab](https://lab.qwxrk.com/) is a research and development (R&D) foundation. We build open-source tools so researchers can share experiments and check each other's results.
 
