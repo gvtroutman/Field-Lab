@@ -1,0 +1,26 @@
+{
+  "target": 261136679,
+  "sector": 11,
+  "url": "https://archive.stsci.edu/missions/tess/tid/s0011/0000/0002/6113/6679/tess2019112060037-s0011-0000000261136679-0143-s_lc.fits",
+  "sha256": "6f06bec41647251362c2dfba4b93950b4e54d102dc9dcda2dbffe2b6fb122442",
+  "retrieved": "2026-12-26T19:18:30.939620+00:00",
+  "attempts": [
+    {
+      "sector": 9,
+      "directory": "https://archive.stsci.edu/missions/tess/tid/s0009/0000/0002/6113/6679/",
+      "products": []
+    },
+    {
+      "sector": 10,
+      "directory": "https://archive.stsci.edu/missions/tess/tid/s0010/0000/0002/6113/6679/",
+      "status": 404
+    },
+    {
+      "sector": 11,
+      "directory": "https://archive.stsci.edu/missions/tess/tid/s0011/0000/0002/6113/6679/",
+      "products": [
+        "tess2019112060037-s0011-0000000261136679-0143-s_lc.fits"
+      ]
+    }
+  ]
+}

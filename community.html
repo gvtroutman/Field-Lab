@@ -1,0 +1,134 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Research community · qwxrk lab</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:980px;background:#101117;color:#eeeef6;font:16px/1.55 system-ui;padding:clamp(16px,4vw,48px)}
+small,summary{color:#92e2d1;font-weight:600}h1{font-size:clamp(30px,5vw,46px);letter-spacing:-.04em;margin:10px 0}p{color:#c4c5d4}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:8px;margin:24px 0}
+button,article,textarea,input,select,details{border:1px solid #45465b;border-radius:12px;padding:14px;background:#1c1d28;color:inherit;font:inherit;overflow-wrap:anywhere}
+button,summary{cursor:pointer}button[aria-pressed=true],button[type=submit]{background:#c7baff;color:#151326}
+article{padding:clamp(16px,3vw,32px)}h2{margin-top:0}label{display:block;margin:16px 0}textarea,input,select{width:100%;display:block;background:#12131b;margin-top:6px}code{color:#c8baff;overflow-wrap:anywhere}textarea{resize:vertical}details{margin:16px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.92rem}button:hover{border-color:#92e2d1}
+aside{border-left:3px solid #92e2d1;padding:0 16px}article{min-width:0}button:focus-visible,summary:focus-visible{outline:3px solid #92e2d1}
+</style>
+<small>QWXRK LAB / COMMUNITY</small>
+<h1>Join a research study</h1>
+<p>Start with a calculation, propose a question or review someone’s work. Download drafts before closing this tab. Nothing is submitted.</p>
+<aside>
+<label>Choose a starting point<select id="path">
+<option value="0">First visit · Check a result by hand</option>
+<option value="3">Engineering · Test a design claim</option>
+<option value="5">Astronomy · Investigate a failed prediction</option>
+<option value="6">Developer · Contribute a plugin</option>
+<option value="7">Researcher · Propose a study</option>
+<option value="8">Reviewer · Assess a draft</option>
+</select></label>
+<p id="guide"></p></aside>
+<nav aria-label="Choose a question"></nav>
+<main></main>
+<script>
+const challenges=[
+ ['Field trials','Does a positive mean describe most pairs?',
+ 'Four sites each start at 10 mL. Their final values are 8, 9, 8 and 18 mL. Compute the mean change, count increases and repeat without site D.',
+ 'paired-outlier','Changes are −2, −1, −2 and +8 mL. The mean is +0.75 mL, yet only one site improves. Without D the mean is −5/3 mL. Report both comparisons and justify any exclusion.'],
+ ['Geometry','Can equal exposed areas enclose different volumes?',
+ 'Compare five cubes in a straight line with six cubes arranged in a single 2 × 3 layer. Count exposed faces and volume in unit cubes.',
+ 'cubes','Each shared face hides two faces. The line has 30 − 8 = 22 exposed faces. The layer has 36 − 14 = 22. Volumes differ by one cube.'],
+ ['Mathematics','Does this grid violate the no-three-in-line rule?',
+ 'Test (0, 0), (2, 1) and (4, 2) for collinearity. Explain what this says about other configurations.',
+ 'grid-line','The determinant is 2 × 2 − 1 × 4 = 0. Exactly one triple is collinear. This rejects only this arrangement.'],
+ ['Thermal design','Does the fin advantage survive a change in airflow?',
+ 'At h = 0.04, normalized heat removal is 0.034994766 for tall fins and 0.042307266 for short fins. With half the short-fin conductance, their score is 0.025518313. Compute both relative gains against tall fins. Does either clear 5%?',
+ 'thermal','Divide each candidate score by the baseline and subtract one. The gain changes from +20.90% to −27.08%. Restricted airflow is a modeled sensitivity, not a measured effect.'],
+ ['Rain capture','Does routing help even when friction is held constant?',
+ 'At three units of rainfall, capture is 0.242202641 for the center funnel and 0.320779802 for three lanes. The equal-retention gain is 0.072532647. Compare both gains with five percentage points.',
+ 'water','The difference is 7.86 percentage points. Equal retention leaves 7.25 points. Both clear five points in this scenario. Test the other intensities before drawing a general conclusion.'],
+ ['TESS timing','Does the predicted dip rank in the top two in every eligible cycle?',
+ 'For TIC 261136679 the corrected ranks in cycles 31, 32 and 34 are 1, 1 and 6. Cycles 30 and 33 lack a usable prediction. Cycle 34 ranks fourth in raw flux. Apply the rule and explain how missing windows affect it.',
+ 'astronomy','The criterion fails in cycle 34 in both reductions. Missing windows are excluded, never counted as passes. Recovery of a known signal does not establish a planet discovery.'],
+ ['Plugin lab','Can you reproduce the ideal rain volume and test a boundary case?',
+ 'In a fresh desktop lab folder inspect examples/runoff.py first. Predict the milliliters for 500 cm² under 15 mm of rain. Test zero rain and explain why a negative depth must be rejected.',
+ 'plugin','500 × 15 / 10 gives 750 mL. Zero rain gives zero. Add a zero-depth test in a separate fixture and keep the invalid negative case. Report units, bounds and any changes.'],
+ ['New proposal','What should the lab investigate next?'],
+ ['Review draft','What does the submitted evidence support?']
+]
+const guides=[
+ 'Allow 10 minutes. Write a prediction first. Show your calculation before opening the answer. Select Untested if you did not run the software.',
+ 'Allow 30 minutes. Work by hand or extract the named study ZIP from the participation kit. Record the manifest hash, environment and first disagreement. Replaying a simulation adds no physical measurements.',
+ 'Allow 30 minutes. Inspect the event table and explain the difference between a median result and a per-cycle rule. Cite the NASA TESS source separately.',
+ 'Allow 25 minutes. Use the configured desktop environment. Only run code you have inspected and trust. Keep the generated example and a failing test for review.',
+ 'Define one falsifiable question. Specify an outcome that would change your mind, a control, permission to reuse the data and a stopping rule. Download the proposal and check it for private details.',
+ 'Choose a local Markdown draft. Disclose shared work, compare the claim with the evidence and request a specific correction or follow-up. Return the review separately from the original.'
+]
+const path=document.getElementById('path')
+path.onchange=()=>nav.children[Number(path.value)].click()
+const nav=document.querySelector('nav'),main=document.querySelector('main')
+challenges.forEach(([label,title,task,file,answer],i)=>{
+ const tab=document.createElement('button'),panel=document.createElement('article')
+ tab.textContent=label
+ nav.append(tab)
+ main.append(panel)
+ tab.onclick=()=>{
+  path.value=String(i<3?0:i===4?3:i)
+  document.getElementById('guide').textContent=guides[path.selectedIndex]
+  for(const button of nav.children)button.setAttribute('aria-pressed',String(button===tab))
+  for(const item of main.children)item.hidden=item!==panel
+ }
+ panel.hidden=true
+ panel.innerHTML='<h2></h2><form><div></div><label>Prediction and decision rule<textarea required rows="2"></textarea></label><section></section><label>Method, evidence and sources<textarea required rows="3"></textarea></label><label>Limitations, conflicts and next check<textarea required rows="2"></textarea></label><label>Credit as (optional, only with consent)<input maxlength="120"></label><button type="submit">Download draft</button></form>'
+ panel.querySelector('h2').textContent=title
+ const form=panel.querySelector('form')
+ const kit=['thermal','water','astronomy'].includes(file)
+ const review=label==='Review draft'
+ let sourceHash=''
+ if(file){
+  form.querySelector('div').textContent=task
+  form.querySelector('section').innerHTML='<p>From the extracted lab folder, run <code></code></p><details><summary>Check the worked answer</summary><p></p></details><label>Replay outcome<select><option>Untested</option><option>Match</option><option>Mismatch</option><option>Unable to run</option></select></label>'
+  if(kit)form.querySelector('section p').firstChild.textContent='Extract '+file+'.zip and follow its README. From that study folder run '
+  form.querySelector('code').textContent=kit?'python discovery_replay.py':file==='plugin'?'python qwxrk_dev.py init rain-check --template hydrology\npython qwxrk_dev.py check rain-check -o rain-check.qwxrk\npython qwxrk.py --plugin rain-check/plugin.py run rain-check.qwxrk':'python qwxrk.py run examples/'+file+'.qwxrk'
+  form.querySelector('code').style.whiteSpace='pre-wrap'
+  form.querySelector('details p').textContent=answer
+  if(kit||file==='plugin')form.querySelector('section').insertAdjacentHTML('beforeend','<label>Study revision or manifest hash, environment and scope<input required placeholder="Or specify hand calculation only"></label>')
+ }else if(review){
+  form.querySelector('div').innerHTML='<label>Original draft (.md or .txt, up to 128 KB)<input type="file" accept=".md,.txt" required></label><p role="status"></p><pre></pre>'
+  const input=form.querySelector('input'),status=form.querySelector('[role=status]'),preview=form.querySelector('pre')
+  input.onchange=async()=>{
+   sourceHash=preview.textContent=status.textContent=''
+   const f=input.files[0]
+   if(!f||f.size>128000){status.textContent='Choose a draft up to 128 KB.';return}
+   try{
+    const bytes=await f.arrayBuffer()
+    const hash=await crypto.subtle.digest('SHA-256',bytes)
+    if(input.files[0]!==f)return
+    sourceHash=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('')
+    preview.textContent=new TextDecoder().decode(bytes)
+    status.textContent='Draft SHA-256 · '+sourceHash
+   }catch{status.textContent='Unable to read or hash the draft. Use the local desktop board.'}
+  }
+  form.querySelector('section').innerHTML='<label>Evidence checked<select><option>Document review only</option><option>Replay with supplied inputs</option><option>Independent implementation</option><option>New observations</option></select></label><label>Recommendation<select><option>Needs evidence</option><option>Request changes</option><option>Recommend for library</option><option>Decline</option></select></label>'
+ }else{
+  form.querySelector('div').innerHTML='<label>Proposed question<input required maxlength="300"></label>'
+  form.querySelector('section').innerHTML='<label>Data, reuse terms, controls and run budget<textarea required rows="3"></textarea></label>'
+ }
+ form.querySelector('button').insertAdjacentHTML('beforebegin','<label>Contribution role and permission to quote (default private)<input maxlength="200" placeholder="Anonymous · private review only"></label>')
+ form.onsubmit=e=>{
+  e.preventDefault()
+  if(review&&!sourceHash){form.querySelector('[role=status]').textContent='Wait for a valid draft fingerprint before downloading.';return}
+  const draft=['# '+title,review?'Original draft SHA-256: '+sourceHash:kit?'Study: '+file+'.zip':file==='plugin'?'Starter: examples/runoff.py':file?'Example: examples/'+file+'.qwxrk':'Proposed study']
+  for(const field of form.elements){
+   if(!field.labels?.length||field.type==='file')continue
+   draft.push('## '+field.labels[0].firstChild.textContent,field.value.trim()||'Unspecified')
+  }
+  draft.push('Private draft. Obtain permission before sharing or crediting contributors. A replay uses existing inputs.')
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([draft.join('\n\n')],{type:'text/markdown'}))
+  link.download=(file||(review?'review':'proposal'))+'-draft.md'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+ }
+})
+nav.firstChild.click()
+</script>
+</html>
