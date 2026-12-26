@@ -1,0 +1,89 @@
+{
+  "tried": 324,
+  "passed": 39,
+  "aligned": {
+    "columns": 54,
+    "spanKm": 415.0,
+    "depthKm": 3.65,
+    "relativeCurrent": 1.032965439175882,
+    "receivedW": 1.0042354717665092,
+    "oneDegreeW": 0.5215450840214565,
+    "stressW": 0.003013816849622418,
+    "quarterW": 0.9658699136818419,
+    "highLossW": 0.3363500214556785,
+    "dayW": 0.10635544315506557,
+    "minLaunchFraction": 0.49789119589698483,
+    "khz": 18,
+    "site": [
+      52,
+      72,
+      65,
+      89.5
+    ],
+    "penalty": 0.2,
+    "fraction": 0.9781420765027322,
+    "checkW": 1.0042365269289444,
+    "higherLossW": 0.8449444117612337,
+    "windingStressW": 0.996470197006159,
+    "controlW": 0.9651816466152491
+  },
+  "quarter": {
+    "columns": 54,
+    "spanKm": 427.0,
+    "depthKm": 3.65,
+    "relativeCurrent": 1.0314301726129496,
+    "receivedW": 1.0423416815215285,
+    "oneDegreeW": 0.5243861163104158,
+    "stressW": 0.003356916632979161,
+    "quarterW": 1.0006285233486145,
+    "highLossW": 0.34911005688137947,
+    "dayW": 0.11038934421396517,
+    "minLaunchFraction": 0.47968915458714007,
+    "khz": 18,
+    "site": [
+      52,
+      72,
+      66,
+      91
+    ],
+    "penalty": 0.2,
+    "fraction": 0.9976635514018691,
+    "checkW": 1.0423427902768576,
+    "higherLossW": 0.877005046138582,
+    "windingStressW": 1.034300637423339,
+    "controlW": 1.0034336131546548
+  },
+  "bestOneDegreeW": 0.5440337198573526,
+  "current": [
+    {
+      "spanKm": 415,
+      "lengthKm": 65,
+      "widthKm": 89.5,
+      "launchW": 48.37888176231724,
+      "relativeCurrent": 1.032965439175882,
+      "alignedW": 0.9716757830023365,
+      "checkW": 0.9716768039539103,
+      "quarterW": 0.9345551093629457
+    },
+    {
+      "spanKm": 425,
+      "lengthKm": 66,
+      "widthKm": 91,
+      "launchW": 48.44397731240252,
+      "relativeCurrent": 1.0316201278560224,
+      "alignedW": 1.0063681314588273,
+      "checkW": 1.006369201903416,
+      "quarterW": 0.9663726118712939
+    },
+    {
+      "spanKm": 427,
+      "lengthKm": 66,
+      "widthKm": 91,
+      "launchW": 48.45317594224776,
+      "relativeCurrent": 1.0314301726129496,
+      "alignedW": 1.01009529773402,
+      "checkW": 1.010096372188361,
+      "quarterW": 0.9696736297378649
+    }
+  ]
+}

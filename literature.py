@@ -2,7 +2,7 @@
 from datetime import datetime, timezone
 import json
 import re
-import time
+import hashlib
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -68,9 +68,10 @@ def compare(name,refs,hypothesis):
 def retrieve(name):
     topic,focus=TOPICS[name]
     query=urlencode({'query.title':topic,'rows':12,'select':'title,DOI,published,abstract,type'})
-    req=Request('https://api.crossref.org/works?'+query,headers={'User-Agent':'FieldLab/0.5 (research metadata)'})
+    req=Request('https://api.crossref.org/works?'+query,headers={'User-Agent':'qwxrk-lab/0.5 (research metadata)'})
     with urlopen(req,timeout=14) as response:
-        items=json.load(response)['message']['items']
+        body=response.read(5000000)
+        items=json.loads(body)['message']['items']
     papers={}
     for item in items:
         doi=item.get('DOI','').lower()
@@ -85,24 +86,12 @@ def retrieve(name):
         papers[doi]=dict(doi=doi,title=title,year=year,overlap=overlap,terms=terms,
                          abstract=bool(item.get('abstract')))
     ranked=sorted(papers.values(),key=lambda x:-(len(x['overlap'])+len(x['terms'])))
-    return dict(query=topic,papers=ranked[:3],retrieved=datetime.now(timezone.utc).isoformat())
+    return dict(responseSHA256=hashlib.sha256(body).hexdigest(),query=topic,papers=ranked[:3],retrieved=datetime.now(timezone.utc).isoformat())
 
 
 def refresh(folder):
-    folder.mkdir(exist_ok=True,parents=True)
-    for name in TOPICS:
-        path=folder/(name+'.json')
-        if path.exists() and time.time()-path.stat().st_mtime<30*86400:continue
-        try:
-            result=retrieve(name)
-            print(name,len(result['papers']),flush=True)
-            if result['papers']:
-                tmp=path.with_suffix('.tmp')
-                tmp.write_text(json.dumps(result))
-                tmp.replace(path)
-        except Exception as exc:
-            print(name,repr(exc),flush=True)
-        time.sleep(.6)
+    from prior_art import refresh as refresh_sources
+    refresh_sources(folder)
 
 
 if __name__=='__main__':

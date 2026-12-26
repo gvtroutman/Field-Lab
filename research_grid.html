@@ -1,0 +1,227 @@
+﻿<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Research stations | qwxrk lab</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f6f2;color:#183b38;font:15px/1.55 system-ui;margin:26px auto;padding:0 4% 40px;max-width:1180px}
+header,.row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}header{border-bottom:1px solid #becfc7;padding-bottom:16px}a{color:#066857}h1{font:normal clamp(34px,5vw,48px) Georgia;margin:25px 0 5px}h2{font-size:19px;margin:0 0 12px}p{margin:8px 0 14px}main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px}section,details{border:1px solid #d0ded6;border-radius:13px;background:white;padding:20px;margin:16px 0;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:600}button,input,select{font:inherit;color:inherit;border:1px solid #adbfba;border-radius:7px;padding:9px;background:white;max-width:100%}button{cursor:pointer;font-weight:600}select,input{display:block;width:100%;margin:6px 0 12px}.primary{background:#076b5a;color:white}button:disabled{opacity:.5}small{color:#516b66}code{font-size:13px}article{border-top:1px solid #d7e3da;padding:12px 0}#error,.bad{color:#a23c20}.tag{padding:6px 10px;background:#def0e8;border-radius:6px;font-weight:600}#batches{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin:16px 0}#batches span{text-align:center;border-radius:4px;padding:8px 0;font-size:12px;background:#eef1ee}#batches .ok{background:#076b5a;color:white}#batches .bad{background:#ffe4d2}#key{background:#fff1d7;padding:12px}#outcome{white-space:pre-line}#count{font:34px Georgia;margin:12px 0} @media(max-width:750px){main{display:block}section{padding:14px}#batches span{font-size:10px}}[hidden]{display:none!important}
+</style>
+<header><b>qwxrk lab &nbsp; / &nbsp; Private coordinator</b><a href="/knowledge">Knowledge base</a><a href="http://127.0.0.1:8747/reviews">Scientific reviews ↗</a></header>
+<h1>Research stations</h1><p>Reproduce a nominated result and challenge its design rule on 96 unseen pairs.</p>
+<div id=error role=alert></div>
+<main><div><section><div class=row><h2>Campaign</h2><button id=refresh>Refresh</button></div>
+<select id=list aria-label="Campaign"></select><p id=empty>No campaign selected. Pin a director nomination in Scientific reviews, then create a campaign here.</p>
+<div id=view hidden><div class=row><b id=title></b><span class=tag id=state></span></div>
+<div id=count></div><div id=progress></div><div id=batches></div>
+<small>First row · archived pairs. Second row · fresh pairs. Green requires two matching returns. Orange marks a dispute.</small>
+<p id=outcome></p><div class=row><button id=pause>Pause</button><button id=export>Export replay ZIP</button></div>
+<details><summary>Evidence and commitment</summary><p id=ids></p></details></div></section>
+<section id=sensitivity hidden><h2>Sensitivity audit</h2>
+<p id=scope></p><div id=analysis aria-live=polite></div>
+<details><summary>Method and registration</summary>
+<p>Recheck the same 96 choices at every setting with the local solvers. Holm correction covers the two-sided sign tests across settings in this campaign. Ties are excluded. Support requires adjusted p at most 0.05, more wins than losses and positive average gain. Reversals require both directions to be negative. Intervals are descriptive.</p>
+<small id=registration></small></details>
+<p><button id=raw>Download without audit</button></p></section>
+<section id=research hidden><h2>Counterexample research</h2>
+<div id=revision aria-live=polite></div>
+<small>One revision is selected using earlier failures. Both rules then face the same 96 new pairs at every setting. Local simulations cannot establish physical or external validation. The original rule stays in place.</small></section>
+<section id=planning hidden><h2>Confirmation plan</h2>
+<div id=design aria-live=polite></div>
+<small>Screening uses the two rules without calling a solver. The endpoint is win probability on decisive disagreements. This cannot estimate average gains across all designs.</small></section>
+<section id=verification hidden><h2>Confirmation experiment</h2>
+<div id=confirmed aria-live=polite></div>
+<small>The hypothesis is that the revision wins more often than it loses on decisive disagreements. All settings must agree for a directional panel decision. These are local simulations. No rule is promoted automatically.</small></section>
+<section><h2>Station activity</h2><div id=nodes>Enroll two stations with separate keys.</div></section></div>
+<div><section><h2>Connect a station</h2>
+<p>Give each operator the station kit. Remote computers need an authorized private tunnel to the worker endpoint. See README.md in the kit.</p>
+<button id=kit>Download station kit</button><p><label>Station name<input id=label maxlength=60></label></p>
+<button id=enroll class=primary disabled>Generate one station key</button>
+<div id=key hidden><b>Copy this key now</b><p>Share privately with this operator only.</p><code id=secret></code><p><button id=hide>Hide permanently</button></p></div></section>
+<details id=new><summary>Create a campaign</summary><label>Director nomination<select id=nom></select></label><button class=primary id=create>Freeze pairs and open queue</button></details>
+<section><h2>What a match means</h2><p>Each batch goes to two station credentials. The primary and independent solvers must agree within 0.00000001. New work stops on a dispute.</p><small>Credentials cannot establish independent people or hardware. Results are computational and do not change scientific maturity.</small></section>
+</div></main>
+<script>
+const $=id=>document.getElementById(id),say=(id,s)=>$(id).textContent=s
+let current,timer
+function clearKey(){$('key').hidden=true;say('secret','')}
+async function call(op,data={}){
+ const r=await fetch('/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,id:$('list').value,...data})})
+ if(r.headers.get('Content-Type')==='application/zip')return r.blob()
+ const d=await r.json();if(d.error)throw Error(d.error);return d
+}
+function action(el,fn,event='onclick'){
+ if(typeof el==='string')el=$(el)
+ el[event]=async()=>{say('error','');el.disabled=true;try{await fn()}catch(e){say('error',e.message)}finally{el.disabled=false}}
+}
+function add(parent,tag,value){const n=document.createElement(tag);n.textContent=value;parent.append(n);return n}
+async function download(op){
+ const a=document.createElement('a');a.download=op==='kit'?'station-kit.zip':(op==='raw'?'raw-':'campaign-')+$('list').value+'.zip'
+ a.href=URL.createObjectURL(await call(op));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+function describe(rule){
+ return 'Prefer '+(rule.direction>0?'higher':'lower')+' '+rule.label+(rule.limit?' when the original feature differs by one':' on decisive pairs')
+}
+function showDesign(info){
+ const box=$('design')
+ box.replaceChildren()
+ if(!info?.protocol){say('design',info?.reason||'Waiting for a completed rule comparison.');return}
+ const p=info.protocol,t=p.primary
+ add(box,'b',info.status+' / '+p.pairs.length+' of '+p.cap+' pairs reserved')
+ add(box,'p','The rules disagreed on '+p.changed+' of '+p.previousPairs+' earlier pairs. Screening checked '+p.screened+' fresh pairs.')
+ add(box,'p','Use the first '+t.decisive+' non-ties per setting. At least '+t.criticalWins+' wins support the revision at a two-sided threshold of '+p.alpha.toPrecision(3)+'.')
+ const queue=add(box,'details','')
+ add(queue,'summary','Setting order / '+p.settings.map(r=>r.setting??'default').join(', '))
+ add(queue,'p','Unresolved settings first, then expected reduction in uncertainty per comparison. Equal priorities favor the nominal setting.')
+ p.settings.forEach((r,i)=>add(queue,'p',(i+1)+'. '+(r.setting??'default')+' / '+r.previous+' / priority '+r.priority.toPrecision(4)))
+ const scenarios=add(box,'details','')
+ add(scenarios,'summary','Sample sizes at 80% target power')
+ for(const r of p.scenarios)add(scenarios,'p',Math.round(100*r.winRate)+'% assumed wins / '+r.decisive+' decisive pairs / '+(100*r.power).toFixed(1)+'% power')
+ add(scenarios,'p','Primary assumption of 70% wins. Allow for 10% ties. Up to '+p.maxDesignEvaluations+' design evaluations per solver. Stop without a verdict if the reserve runs out.')
+ add(box,'p','Proposal fingerprint / '+info.fingerprint)
+ const button=add(box,'button','Download experiment plan')
+ button.onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(info,null,2)],{type:'application/json'}))
+ a.download='experiment-'+info.fingerprint+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ }
+}
+async function confirmPlan(id,design){
+ const box=$('confirmed')
+ if(design?.status!=='Proposed'){say('confirmed','Withheld. A complete reserve and a qualifying revision are required.');return}
+ say('confirmed','Verifying the frozen plan and computing independent scores...')
+ try{
+ const {confirmation}=await call('confirm',{id})
+ if(id!==$('list').value)return
+ if(!confirmation || confirmation.binding.plan!==design.fingerprint)throw Error('Plan fingerprint mismatch.')
+ const r=confirmation.result
+ box.replaceChildren()
+ add(box,'b',(design.protocol.demonstration?'Demonstration / ':'')+r.verdict)
+ add(box,'p',r.designEvaluations+' design evaluations per solver. The same ordered pairs are reused across settings.')
+ for(const row of r.rows){
+ const el=add(box,'details','')
+ add(el,'summary',(row.setting??'default')+' / '+row.decision+' / '+row.wins+(row.wins===1?' win, ':' wins, ')+row.losses+(row.losses===1?' loss, ':' losses, ')+row.ties+(row.ties===1?' tie':' ties'))
+ add(el,'p',row.stop+' / '+row.unused+' unused pairs / Bonferroni p '+(row.adjustedP===null?'withheld':row.adjustedP.toPrecision(5)))
+ const losses=row.returns.flatMap((v,i)=>v.sign<0?[i+1]:[])
+ if(losses.length)add(el,'p','Pairs favoring the original rule / '+losses.join(', '))
+ }
+ add(box,'p','Export the replay ZIP for individual solver scores and decision checks.')
+ }catch(e){if(id===$('list').value)say('confirmed','Confirmation withheld. '+e.message)}
+}
+async function revision(id){
+ const box=$('revision')
+ box.textContent='Replaying failures and testing the revised rule...'
+ const {study,design}=await call('revision',{id})
+ if(id!==$('list').value || !study)return
+ box.replaceChildren()
+ showDesign(design)
+ const {proposal:p,outcome:o}=study
+ add(box,'b',o.verdict)
+ const persistent=p.losses.filter(x=>x.failed.length===p.settings.length)
+ add(box,'p',p.losses.length+' pairs failed at least once. '+persistent.length+' failed at every setting.')
+ if(p.winner){
+ const w=p.winner
+ add(box,'b',describe(w.rule))
+ add(box,'p','Earlier pairs at the nominal setting / '+w.fixes.length+' fixes, '+w.regressions.length+' new errors.')
+ const examples=add(box,'details','')
+ add(examples,'summary','Inspect earlier failures')
+ for(const x of p.losses){
+ const a=x.selected-1,j=w.rule.index
+ add(examples,'p','Pair '+x.pair+' / '+x.failed.length+' losses / '+w.rule.label+' on chosen vs alternative design '+x.features[a][j]+' vs '+x.features[1-a][j]+(w.fixes.includes(x.pair)?' / fixed at nominal setting':''))
+ }
+ }
+ const trials=add(box,'details','')
+ add(trials,'summary',p.trials.length+' hypotheses tested on earlier pairs')
+ for(const t of p.trials)add(trials,'p',describe(t.rule)+' / '+t.fixes.length+' fixes, '+t.regressions.length+' new errors')
+ for(const r of o.rows){
+ const el=add(box,'details','')
+ add(el,'summary',(r.setting??'default')+' / '+r.wins+' better, '+r.losses+' worse, '+r.ties+' tied')
+ add(el,'p','Holm p '+r.adjustedP.toPrecision(4)+' / Mean gain over original '+r.advantage.toPrecision(4)+' / 95% bootstrap interval '+r.interval.map(x=>x.toPrecision(4)).join(' to '))
+ add(el,'p','Improved pairs '+(r.fixes.join(', ')||'none')+' / Regressions '+(r.regressions.join(', ')||'none'))
+ }
+ add(box,'p','Study commitment '+study.fingerprint)
+ const related=add(box,'a','Review previous findings and counterexamples')
+ related.href='/knowledge?module='+encodeURIComponent(current.target)+'&scope='+(design?.protocol?.demonstration?'Demonstration':'Research')
+ await confirmPlan(id,design)
+}
+let lastAudit=''
+async function sensitivity(id,state){
+ const key=id+state
+ if(lastAudit===key)return
+ const box=$('analysis')
+ box.replaceChildren()
+ say('registration','')
+ say('scope','Checking registration and station evidence...')
+ const info=await call('audit',{id})
+ if(id!==$('list').value || current.result.state!==state)return
+ const {lock,analysis}=info,p=lock.protocol
+ say('scope',p.parameter+' at '+p.settings.map(v=>v??'default').join(', ')+'.')
+ say('registration',(lock.prospective?'Registered before enrollment':'Retrospective or demonstration')+' / '+new Date(lock.registered*1000).toLocaleString()+' / '+info.fingerprint)
+ if(!analysis)add(box,'p',state==='Disputed'?'Withheld pending investigation.':'Waiting for all 24 batches to agree.')
+ else{
+ add(box,'b',analysis.verdict)
+ for(const r of analysis.rows){
+ const row=add(box,'details','')
+ add(row,'summary',(r.setting??'default')+' / '+r.direction+' / '+r.wins+' wins, '+r.losses+' losses, '+r.ties+' ties')
+ add(row,'p','Holm p '+r.adjustedP.toPrecision(4)+' / Mean gain '+r.advantage.toPrecision(4)+' / 95% bootstrap interval '+r.interval.map(x=>x.toPrecision(4)).join(' to '))
+ const c=r.counterexample
+ if(c){
+ add(row,'b','Largest loss on pair '+c.pair+' / chose design '+c.selected)
+ c.designs.forEach((v,i)=>add(row,'p','Design '+(i+1)+' scored '+c.scores[i].toPrecision(6)+' / '+JSON.stringify(v)))
+ }
+ }
+ }
+ if(analysis){
+ try{await revision(id)}catch(e){if(id===$('list').value)say('revision','Study unavailable. '+e.message);return}
+ }
+ if(id===$('list').value)lastAudit=key
+}
+async function show(){
+ clearTimeout(timer)
+ const id=$('list').value
+ $('view').hidden=!id;$('empty').hidden=!!id;$('enroll').disabled=!id
+ $('sensitivity').hidden=!id;$('research').hidden=!id;$('planning').hidden=!id;$('verification').hidden=!id
+ if(current?.id!==id){say('confirmed','Waiting for an eligible frozen plan.');showDesign(null);say('revision','Waiting for an agreed campaign and verified sensitivity audit.');lastAudit='';$('analysis').replaceChildren();say('scope','');say('registration','')}
+ if(!id)return
+ const d=await call('view')
+ if(id!==$('list').value)return
+ current=d
+ const r=d.result,c=r.challenge
+ say('title',d.source+' → '+d.target)
+ say('state',d.paused?'Paused':r.state)
+ say('count',d.received+' / 48 returns')
+ say('progress',r.confirmed.length+' of 24 batches verified · '+d.active+' active leases')
+ $('batches').replaceChildren()
+ for(let i=0;i<24;i++)add($('batches'),'span',i+1).className=r.confirmed.includes(i)?'ok':r.disputed.includes(i)?'bad':''
+ say('outcome',c?'Fresh challenge · '+c.wins+' wins, '+c.losses+' losses, '+c.ties+' ties\nMean advantage over random '+c.advantage.toPrecision(5)+' · unadjusted p '+c.p.toPrecision(4):r.disputed.length?'Disputed batches · '+r.disputed.map(x=>x+1).join(', ')+'. Export for investigation.':'Challenge scores stay hidden until all batches agree.')
+ say('ids','Campaign · '+d.id+'\nSnapshot · '+d.snapshot+'\nLocked · '+new Date(1000*d.locked).toISOString())
+ say('pause',d.paused?'Resume':'Pause')
+ $('nodes').replaceChildren()
+ if(!d.stations.length)say('nodes','No stations enrolled. At least two distinct credentials are needed.')
+ for(const s of d.stations){
+ const row=add($('nodes'),'article','');row.className='row'
+ add(row,'b',s.label)
+ add(row,'small',s.completed+' returns · '+(s.revoked?'Revoked':s.last?'Last contact '+new Date(s.last*1000).toLocaleTimeString():'Awaiting connection'))
+ if(!s.revoked)action(add(row,'button','Revoke'),async()=>{if(confirm('Revoke access for '+s.label+' and release unfinished work?')){await call('revoke',{id,station:s.id});clearKey();await show()}})
+ }
+ clearTimeout(timer)
+ try{await sensitivity(id,r.state)}catch(e){if(id===$('list').value)say('scope','Audit unavailable. '+e.message)}
+ if(id===$('list').value && r.state==='Collecting')timer=setTimeout(()=>show().catch(e=>say('error',e.message)),4000)
+}
+async function load(id){
+ const d=await call('list')
+ $('list').replaceChildren(...d.runs.map(v=>new Option('Campaign '+v.slice(0,18),v)))
+ $('nom').replaceChildren(...d.nominations.map(v=>new Option(v.title+' · '+v.snapshot.slice(0,10),v.id)))
+ $('new').open=!d.runs.length
+ if(d.runs.includes(id))$('list').value=id
+ await show()
+}
+action('refresh',()=>{lastAudit='';return load($('list').value)})
+action('list',()=>{clearKey();return show()},'onchange')
+action('create',async()=>{const d=await call('create',{round:$('nom').value});clearKey();await load(d.id)})
+action('enroll',async()=>{const d=await call('enroll',{label:$('label').value});$('label').value='';say('secret',d.key);$('key').hidden=false;await show()})
+action('pause',async()=>{await call('pause',{id:current.id,paused:!current.paused});await show()})
+action('kit',()=>download('kit'))
+action('raw',()=>download('raw'))
+action('export',()=>download('export'))
+$('hide').onclick=clearKey
+load().catch(e=>say('error',e.message))
+</script></html>

@@ -53,9 +53,31 @@ def catalog():
     refs=geo.bank(history)
     return history,refs,np.array([r['sig'][:-1] for r in refs.values()])
 
-def shapes(job,*,samples=None,policy=None,tally=None):
-    history,refs,bank=catalog()
-    seed=20700000000000+job
+@lru_cache(None)
+def expanded_catalog():
+    history, original, _ = catalog()
+    refs = original.copy()
+    for size, file in [(64,'references.json'),(84,'references84.json'),(84,'structures.json')]:
+        for label, row in json.loads((ROOT/'audit'/file).read_text()).items():
+            refs[f'{label} [{size}]'] = row
+    return history, refs, np.array([r['sig'][:-1] for r in refs.values()])
+
+
+def stable_shape(seed, index, params, genus, sig, local):
+    rng=np.random.default_rng([seed,index,765])
+    for n in (72,88,112):
+        rot=geo.Rotation.random(random_state=rng).as_matrix().astype('f')
+        shift=(rng.uniform(-.5,.5,3)*2.84/(n-1)).astype('f')
+        mesh=geo.surface(params,n,(rot,shift))
+        if not mesh or geo.genus(*mesh)!=genus or geo.manifold(*mesh) is None:return False
+        if np.linalg.norm(geo.descriptor(*mesh)-sig)>.20:return False
+        if np.linalg.norm(geo.context(*mesh)-local)>.22:return False
+    return True
+
+
+def shapes(job,*,samples=None,policy=None,tally=None,legacy=False):
+    history,refs,bank=catalog() if legacy else expanded_catalog()
+    seed=(20700000000000 if legacy else geo.V2_SEED)+job
     pool=[]
     for i in range(48):
         s=geo.parameters(seed,i)
@@ -72,6 +94,13 @@ def shapes(job,*,samples=None,policy=None,tally=None):
     mode=(policy or {}).get('mode','plain')
     picks={'plain':[int(k) for k in learning.select_shapes(None,features,job)]}
     if mode!='plain':picks['learned']=[int(k) for k in learning.select_shapes(policy,features,job)]
+    if not legacy:
+        # Reserve one slot per viable construction, then fill from the policy.
+        for method, order in picks.items():
+            ranked=order+sorted(set(range(len(pool)))-set(order),key=lambda k:(-pool[k][0],k))
+            first={}
+            for k in ranked:first.setdefault(pool[k][1]%4,k)
+            picks[method]=list(dict.fromkeys([*first.values(),*order]))[:4]
     chosen=picks['learned'] if mode=='learned' else list(dict.fromkeys(sum(picks.values(),[])))
     good=set()
     for k in chosen:
@@ -82,15 +111,20 @@ def shapes(job,*,samples=None,policy=None,tally=None):
         if mesh is None or geo.manifold(*mesh) is None:continue
         sig=geo.descriptor(*mesh)
         g=geo.genus(*mesh)
-        report=geo.compare(sig,geo.context(*mesh).round(7),g,refs)
+        local=geo.context(*mesh).round(7)
+        report=geo.compare(sig,local,g,refs)
         near=min(report['same']+report['cross'],key=lambda r:r['distance'])
         ok,gap=geo.distances(report)
         if samples is not None:
             samples[-1][-1]=float(gap)
         passed=ok and geo.assess(s,refs,history,coarse) is not None
+        if passed and not legacy:
+            passed=stable_shape(seed,i,s,g,sig,local)
         if passed:good.add(k)
         results.append(dict(seed=seed,index=i,score=gap,handles=g,nearest=near['name'],
                       distance=near['distance'],passed=passed,sig=sig.tolist()))
+        if not legacy:
+            results[-1].update(version=2,family=geo.FAMILIES[i%4])
     if tally is not None and mode=='both':
         tally.update({name:len(good.intersection(ks)) for name,ks in picks.items()})
     return 48,results
@@ -100,9 +134,11 @@ def model(seed,index):
 
 @lru_cache(32)
 def preview(seed,index):
+    return render_preview(model(seed,index))
+
+def render_preview(mesh):
     from PIL import Image,ImageDraw
     import io
-    mesh=model(seed,index)
     t=mesh.triangles@geo.Rotation.from_euler('xy',[.48,.65]).as_matrix()
     t-=t.mean((0,1))
     t*=205/abs(t[:,:,:2]).max()

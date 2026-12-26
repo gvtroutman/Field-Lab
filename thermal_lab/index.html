@@ -1,0 +1,71 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<title>Thermal pilot | qwxrk lab</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.55 system-ui;margin:3rem auto;padding:0 5%;max-width:960px;color:#193448;background:#f5f7f7}h1{font-size:2.3rem;line-height:1.15}section,details{background:white;border:1px solid #c8d5d9;border-radius:12px;padding:20px;margin:16px 0}textarea,select{width:100%;padding:10px;font:inherit;margin:8px 0}button,a{color:#05685f;font-weight:600;margin-right:12px}button{border:none;border-radius:6px;padding:12px;background:#075d57;color:white;cursor:pointer;margin-top:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}summary{cursor:pointer;font-weight:bold}#error{color:#98321d}h2{margin-top:0}small{letter-spacing:.1em}
+</style>
+<a href="/#research">qwxrk lab / Research desk</a>
+<h1>Thermal pilot</h1>
+<small>R1 &nbsp; / &nbsp; MODEL PREDICTION</small>
+<p><strong>+14.0% heat transfer per unit volume</strong> for the six-fin design. Physical measurements are needed to test this prediction.</p>
+<a href="/thermal/flat.stl" download>Flat control STL</a><a href="/thermal/finned.stl" download>Six-fin STL</a><a href="/thermal/kit.zip" download>Full kit</a>
+<details><summary>Read the protocol before registering</summary><pre id=protocol></pre></details>
+<section><h2>1. Register six pairs</h2>
+<label>Material, fixture, mounting conditions and instrument calibration<textarea id=notes rows=3></textarea></label>
+<button id=create>Lock plan and randomize order</button></section>
+<section><h2>2. Record measurements</h2>
+<select aria-label="Registered study" id=plans></select>
+<div id=active hidden><pre id=info></pre>
+<button id=csv>Download ordered CSV</button><button id=save>Export record</button>
+<div id=entry><p><label>Completed CSV <input id=file type=file accept=".csv"></label></p>
+<label>Run log, specimen IDs, dimensions, mass, dates and deviations<textarea id=log rows=4></textarea></label>
+<label><input id=measured type=checkbox> I collected these physical measurements in the registered order.</label><br>
+<button id=submit>Close study and analyze</button> <p>Closing preserves all submitted rows. Results cannot be overwritten.</p></div>
+<pre id=result></pre></div></section><p role=alert id=error></p>
+<script>
+const el=id=>document.getElementById(id)
+let records=[],current
+async function api(body){
+ const data=await (await fetch('/thermal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json()
+ if(data.error)throw Error(data.error)
+ return data
+}
+function show(){
+ current=records[el('plans').selectedIndex]
+ el('active').hidden=!current
+ if(!current)return
+ const {plan,result}=current
+ el('info').textContent=plan.notes+'\n'+plan.orders.map((p,i)=>(i+1)+'. '+p.join(' then ')).join(' / ')
+ el('entry').hidden=!!result
+ el('file').value=el('log').value=''
+ el('measured').checked=false
+ el('result').textContent=result?[result.verdict,'Mean gain '+result.meanPct.toFixed(2)+'%','95% interval '+result.interval95.map(v=>v.toFixed(2)+'%').join(' to '),'Difference from prediction '+result.errorPoints.toFixed(2)+' percentage points',...result.issues,current.log].join('\n'):'Awaiting measurements'
+}
+async function load(id){
+ records=await api({op:'list'})
+ el('plans').replaceChildren(...records.map(r=>new Option(r.plan.registered+' / '+r.plan.id+(r.closed?' / closed':' / pending'),r.plan.id)))
+ if(!records.length)el('plans').add(new Option('No studies registered'))
+ if(id)el('plans').value=id
+ show()
+}
+function download(text,ext){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}))
+ a.download='thermal-'+current.plan.id+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+function action(id,fn){el(id).onclick=async()=>{
+ el(id).disabled=true;el('error').textContent=''
+ try{await fn()}catch(e){el('error').textContent=e.message}finally{el(id).disabled=false}
+}}
+action('create',async()=>{const r=await api({op:'create',notes:el('notes').value});await load(r.plan.id)})
+action('submit',async()=>{
+ const file=el('file').files[0]
+ if(!file)throw Error('Select a completed CSV.')
+ const r=await api({op:'submit',id:current.plan.id,log:el('log').value,measured:el('measured').checked,raw:await file.text()})
+ await load(r.plan.id)
+})
+el('plans').onchange=show
+el('csv').onclick=()=>download(current.template,'.csv')
+el('save').onclick=()=>download(JSON.stringify(current,null,2),'.json')
+fetch('/thermal/protocol.md').then(r=>r.text()).then(s=>el('protocol').textContent=s)
+load().catch(e=>el('error').textContent=e.message)
+</script></html>

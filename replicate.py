@@ -6,7 +6,7 @@ from scipy import ndimage, stats
 from scipy.spatial.distance import cdist
 
 
-def thermal(r):
+def thermal(r, conductance=.08):
     # Gauss-Seidel site relaxation, then sum losses at exposed surfaces.
     heights=r['params']['heights']
     temp={(x,y):0. for x,h in enumerate(heights) for y in range(1,h+1)}
@@ -18,26 +18,28 @@ def thermal(r):
         for p,neighbors in adjacent.items():
             base=int(p[1]==1)
             n=len(neighbors)+base
-            value=(sum(temp[q] for q in neighbors)+base)/(n+.08*(4-n))
+            value=(sum(temp[q] for q in neighbors)+base)/(n+conductance*(4-n))
             change=max(change,abs(temp[p]-value))
             temp[p]=value
         if change<1e-12:break
+    else:
+        raise ArithmeticError('Thermal relaxation did not converge')
     loss=sum(t*(4-len(adjacent[p])-(p[1]==1)) for p,t in temp.items())
-    return .08*(loss+heights.count(0))/(12+len(temp))
+    return conductance*(loss+heights.count(0))/(12+len(temp))
 
 
-def water(r):
+def water(r, capacity=35):
     # A routing matrix scatters each column's flow into destination channels.
     v=np.zeros(13)
     for row in r['view']:
         a=np.zeros((13,13))
         for j,step in enumerate(row):
             a[max(0,min(12,j+step)),j]=.97 if step else .99
-        v=a@np.clip(v+1,0,35)
+        v=a@np.clip(v+1,0,capacity)
     return sum(v[5:8])/130
 
 
-def lattice(r):
+def lattice(r, load_site=None):
     # Minimum complementary energy in bar-force space, via SVD.
     rows=[]
     length=0
@@ -50,13 +52,16 @@ def lattice(r):
         row[b]=-row[a]
         rows.append(row[4:].ravel())
     loads=np.zeros((24,2))
-    loads[-8::2,0]=loads[-7::2,1]=.25
+    if load_site is None:
+        loads[-8::2,0]=loads[-7::2,1]=.25
+    else:
+        loads[16+2*load_site,0]=loads[17+2*load_site,1]=1
     forces,_,rank,_=np.linalg.lstsq(np.array(rows).T,loads,rcond=None)
     if rank<24:return 0.
     return 1/(length*max((forces**2).sum(0)))
 
 
-def acoustic(r):
+def acoustic(r, resistance=.5):
     # Real conductance and susceptance, power balance instead of reflection.
     p=r['params']
     absorbed=[]
@@ -65,13 +70,13 @@ def acoustic(r):
         g=b=0.
         for a,d,l in zip(p['radius'],p['depth'],p['neck']):
             x=k*(l+1.7*a)*2500/(math.pi*a*a)-math.cos(k*d)/math.sin(k*d)
-            g+=.125/(.25+x*x)
-            b-=.25*x/(.25+x*x)
+            g+=.25*resistance/(resistance**2+x*x)
+            b-=.25*x/(resistance**2+x*x)
         absorbed.append(4*g/((1+g)**2+b*b))
     return sum(absorbed)/len(absorbed)
 
 
-def network(r):
+def network(r, outages=2):
     # Connected component counts by depth-first traversal.
     graph=[set() for _ in range(12)]
     pos=[complex(math.cos(i*math.pi/6),math.sin(i*math.pi/6)) for i in range(12)]
@@ -81,7 +86,7 @@ def network(r):
         graph[j].add(i)
         length+=abs(pos[i]-pos[j])
     pairs=0
-    for outage in itertools.combinations(range(12),2):
+    for outage in itertools.combinations(range(12),outages):
         left=set(range(12))-set(outage)
         while left:
             stack=[left.pop()]
@@ -92,11 +97,11 @@ def network(r):
                 stack.extend(reached)
                 left-=reached
             pairs+=n*(n-1)
-    return pairs/(66*90)-length/100
+    return pairs/(math.comb(12,outages)*(12-outages)*(11-outages))-length/100
 
 
-def emergence(r):
-    grid=(np.random.default_rng(42).random((3,20,20))<.3).astype(int)
+def emergence(r, grid_seed=42):
+    grid=(np.random.default_rng(grid_seed).random((3,20,20))<.3).astype(int)
     kernel=np.ones((1,3,3),int)
     kernel[0,1,1]=0
     scores=[]
@@ -273,6 +278,39 @@ def transfer(data):
                 verdict=verdict(dict(interval=interval(paired)),sign) if min(sign*x for x in interval(gaps))>0 else 'Source inconclusive')
 
 
+def challenge(study, h):
+    """Test the locked direction on separate simulation batches."""
+    gaps = []
+    missing = []
+    for i, group in enumerate(study.get('followup', [])):
+        result = contrast([group], h['column'], h['threshold'])
+        if result is None:
+            missing.append(i)
+        else:
+            gaps.append((i, float(result['delta']) * h['direction']))
+    values = [x for _, x in gaps]
+    wins = sum(x > 0 for x in values)
+    n = len(values)
+    # Ties count against support. Under the null P(positive) <= 1/2.
+    p = float(stats.binomtest(wins, n, alternative='greater').pvalue) if n else None
+    return dict(batchEffects=gaps, excluded=missing, positive=wins,
+                reversals=[i for i, x in gaps if x < 0], p=p,
+                mean=float(np.mean(values)) if n else None, meanCI95=interval(values),
+                predictionRange=[min(values), max(values)] if n >= 2 else None,
+                coverage=(n-1)/(n+1) if n >= 2 else None)
+
+
+def holm(tests):
+    """Control familywise error across this report's fresh comparisons."""
+    previous = 0.
+    for i, test in enumerate(sorted(tests, key=lambda t: t['p'] if t['p'] is not None else 1)):
+        test['familySize'] = len(tests)
+        test['adjustedP'] = None
+        if test['p'] is not None:
+            previous = max(previous, min(1., (len(tests)-i)*test['p']))
+            test['adjustedP'] = previous
+
+
 def analyze(inputs):
     results={}
     for name,study in inputs['studies'].items():
@@ -283,8 +321,11 @@ def analyze(inputs):
         h=hypothesize(study)
         if h and study.get('followup'):
             fresh=contrast(study['followup'],h['column'],h['threshold'])
-            h.update(fresh=fresh,freshVerdict=verdict(fresh,h['direction']))
+            h.update(fresh=fresh,freshVerdict=verdict(fresh,h['direction']),
+                     challenge=challenge(study,h))
         results[name]=dict(checks=checks,hypothesis=h)
+    holm([v['hypothesis']['challenge'] for v in results.values()
+          if 'challenge' in (v['hypothesis'] or {})])
     return dict(results=results,transfer=transfer(inputs['transfer']))
 
 

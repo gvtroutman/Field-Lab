@@ -9,9 +9,9 @@ CLIMBS = 16      # Hill-climbing jobs that follow the broad search
 TRIES = 4096     # Designs tested by each climbing job
 
 
-def thermal(rng, _, design=None, test=False):
+def thermal(rng, _, design=None, test=False, *, conductance=None):
     # Unit base temperature, zero ambient, unit conductance per shared face.
-    h = .04 if test else .08
+    h = conductance if conductance is not None else (.04 if test else .08)
     heights = rng.integers(0, 10, 12) if design is None else design
     cells = [(x, y) for x, h in enumerate(heights) for y in range(1, h+1)]
     index = {p: i for i, p in enumerate(cells)}
@@ -36,21 +36,22 @@ def thermal(rng, _, design=None, test=False):
     return flux/(12+len(cells)), dict(heights=heights.tolist(), flux=round(float(flux),5)), grid
 
 
-def water(rng, _, design=None, test=False):
+def water(rng, _, design=None, test=False, *, capacity=None):
     # Uniform rainfall. Each row routes one step downhill with limited capacity.
+    if capacity is None: capacity = 20 if test else 35
     width = 13
     arrows = rng.integers(-1,2,(10,width)) if design is None else design.reshape(10,width)
     x = np.arange(width)
     flow = np.zeros(width)
     for row in arrows:
         flow = np.bincount((x+row).clip(0,width-1),
-                           weights=np.minimum(flow+1,20 if test else 35)*np.where(row, .97, .99),
+                           weights=np.minimum(flow+1,capacity)*np.where(row, .97, .99),
                            minlength=width)
     collected = flow[5:8].sum()
     return collected/arrows.size, dict(collected=round(float(collected),3), rain=arrows.size), arrows
 
 
-def lattice(rng, _, design=None, test=False):
+def lattice(rng, _, design=None, test=False, *, load_site=None):
     # Pin-jointed planar truss with a fixed bottom row and two unit load cases.
     points = np.array([(x,y) for y in range(4) for x in range(4)])
     k = np.zeros((32,32))
@@ -69,9 +70,10 @@ def lattice(rng, _, design=None, test=False):
         k[np.ix_(ix,ix)] += np.outer(v,v)/size
     loads = np.zeros((24,2))
     loads[-8:] = np.tile(np.eye(2),(4,1)) / 4
-    if test:
+    if test or load_site is not None:
+        start = 16 + 2*(3 if load_site is None else load_site)
         loads[-8:] = 0
-        loads[-2:] = np.eye(2)
+        loads[start:start+2] = np.eye(2)
     a = k[8:,8:]
     if np.linalg.eigvalsh(a)[0] < 1e-9:
         return None
@@ -80,7 +82,7 @@ def lattice(rng, _, design=None, test=False):
         compliance=compliance.round(4).tolist()), edges
 
 
-def acoustic(rng, _, design=None, test=False):
+def acoustic(rng, _, design=None, test=False, *, resistance=None):
     # Equal-area parallel resonators, normalized impedance and normal incidence.
     f = np.linspace(200,800,61)
     if design is None:
@@ -91,14 +93,15 @@ def acoustic(rng, _, design=None, test=False):
         radius, depth, neck = design.reshape(3,4)
     porosity = np.pi*radius**2/2500
     wave = 2*np.pi*f[:,None]/343000
-    z = (.35 if test else .5) + 1j*(wave*(neck+1.7*radius)/porosity - 1/np.tan(wave*depth))
+    if resistance is None: resistance = .35 if test else .5
+    z = resistance + 1j*(wave*(neck+1.7*radius)/porosity - 1/np.tan(wave*depth))
     y = (1/z).mean(axis=1)
     absorption = 1-abs((1-y)/(1+y))**2
     return absorption.mean(), dict(radius=radius.tolist(),depth=depth.tolist(),
         neck=neck.tolist()), absorption
 
 
-def network(rng, _, design=None, test=False):
+def network(rng, _, design=None, test=False, *, outages=None):
     # Twelve sites on a circle. Evaluate every pair of failed sites.
     n = 12
     edges = [[i,(i+1)%n] for i in range(n)]
@@ -108,7 +111,7 @@ def network(rng, _, design=None, test=False):
     a = np.zeros((n,n),bool)
     for i,j in edges:
         a[i,j] = a[j,i] = True
-    failures = 3 if test else 2
+    failures = outages if outages is not None else (3 if test else 2)
     cases = list(combinations(range(n), failures))
     reach = np.repeat(a[None],len(cases),axis=0)
     for matrix,pair in zip(reach,cases):
@@ -123,11 +126,12 @@ def network(rng, _, design=None, test=False):
         length=round(float(length),3)), edges
 
 
-def emergence(rng, number, design=None, test=False):
+def emergence(rng, number, design=None, test=False, *, grid_seed=None):
     # Permute all 18-bit outer-totalistic rules, starting from the same three grids.
     rule = (number*104729+7919) % 2**18
     bits = (rule >> np.arange(18)) & 1 if design is None else design
-    grid = (np.random.default_rng(913 if test else 42).random((3,20,20)) < .3).astype(int)
+    if grid_seed is None: grid_seed = 913 if test else 42
+    grid = (np.random.default_rng(grid_seed).random((3,20,20)) < .3).astype(int)
     scores = []
     for step in range(48):
         rows = grid + np.roll(grid,1,1) + np.roll(grid,-1,1)

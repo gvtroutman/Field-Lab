@@ -1,0 +1,141 @@
+﻿<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Scientific review | qwxrk lab</title>
+<style>
+*{box-sizing:border-box}body{margin:26px auto 55px;padding:0 4%;max-width:1260px;color:#193b3a;background:#f2f5f1;font:15px/1.55 system-ui}header,.row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}header{padding-bottom:17px;border-bottom:1px solid #bccfc6}
+a{color:#00695b}h1{font:normal clamp(34px,5vw,50px) Georgia;margin:26px 0 8px}h2{font-size:19px;margin:0 0 10px}h3{margin:12px 0 5px}p{margin:7px 0 12px;white-space:pre-wrap}main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:18px;align-items:start}
+section,details{background:#fff;border:1px solid #ccdcd3;border-radius:13px;margin:16px 0;padding:19px;overflow-wrap:anywhere}summary{font-weight:bold;cursor:pointer}article{border-top:1px solid #d8e2dc;padding:15px 0}article:last-child{padding-bottom:0}label{display:block;font-weight:600}button,input,textarea,select{font:inherit;color:inherit;max-width:100%;padding:9px;border:1px solid #b1c6be;border-radius:7px;background:#fff}select,input,textarea{display:block;width:100%;margin:5px 0 12px;font-weight:400}button{cursor:pointer;font-weight:600}button:disabled{opacity:.45}.primary{background:#086b5c;color:white;border-color:#086b5c}code{font-size:12px}small{color:#4d6965}.tag{background:#dcefe7;color:#116450;border-radius:6px;font-weight:600;padding:6px 10px}.warn,#error{color:#953819}#error:not(:empty){background:#ffebdf;padding:10px;position:sticky;top:0;z-index:1}#summary{background:#edf5ef;padding:14px;border-radius:8px}#notes{white-space:pre-line}#finding{font-size:16px}#assessment p{white-space:pre-wrap}[hidden]{display:none!important}@media(max-width:790px){main{display:flex;flex-direction:column-reverse;gap:0;align-items:stretch}section{padding:14px}}
+</style>
+<header><b>qwxrk lab &nbsp; / &nbsp; Private coordinator</b><a href="/replication">Replication rounds ↗</a></header>
+<h1>Independent scientific review</h1>
+<p>Pin a finding, collect assessments privately and retain objections alongside the original evidence.</p>
+<div role=alert id=error></div>
+<main><div><section><h2>Prepare a round</h2>
+<label>Current finding<select id=choice></select></label>
+<p id=preview></p><small id=scope></small>
+<label>Reviewer slots<input type=number id=count value=2 min=2 max=10></label>
+<button class=primary id=create disabled>Pin evidence and create round</button>
+<p><small>Each slot has a unique private packet. Nothing is sent automatically. Check the full evidence archive for sensitive material and sharing rights before distribution.</small></p></section>
+<section><h2>Review safeguards</h2>
+<p>Give each packet to a different reviewer. Verify their identity, expertise, relationships and conflicts separately.</p>
+<p>Reviewers work offline in review.html and return one JSON file. The coordinator hides assessments until closure. Local database access can reveal them.</p>
+<p>Keep the archive private. Permissions, recommendations and replay receipts do not confer maturity or publish a finding.</p></section></div>
+<div><section><div class=row><h2>Review rounds</h2><button id=refresh>Refresh</button></div>
+<select id=list aria-label="Choose review round"></select>
+<div id=empty>Choose a finding to start.</div>
+<div id=view hidden><span class=tag id=status></span><h2 id=finding></h2><p id=claim></p><p id=limits></p>
+<details><summary>Pinned evidence</summary><p id=files></p><code id=ids></code></details>
+<p id=stale class=warn></p>
+<p><button id=paper class=primary>Download manuscript draft</button></p>
+<small>Word, PDF, figures, data and evidence identifiers. The draft excludes sealed responses and private comments. Check approved quotations for identifying details before sharing.</small>
+<div id=summary></div><div id=assessment></div>
+<div id=finish><label>Closure rationale, including any missing reviewers<textarea id=reason rows=2 maxlength=1000></textarea></label>
+<button id=close>Close permanently and reveal responses</button></div>
+<div id=closed hidden><p id=reasonSaved></p><button id=archive>Export private archive</button>
+<h3>Follow-up log</h3><p id=notes></p>
+<div id=annotate><label>Assessment or objection<select id=subject></select></label>
+<label>Entry type<select id=kind><option>Author response</option><option>Verification record</option><option>Follow-up evidence</option></select></label>
+<label>Author<input id=author maxlength=180></label>
+<label>Entry<textarea id=note rows=3 maxlength=4000></textarea></label>
+<button id=append>Append permanent entry</button></div></div></div></section></div></main>
+<script>
+const $=id=>document.getElementById(id),say=(id,v)=>$(id).textContent=v
+let catalog,current
+function add(el,tag,text){const n=document.createElement(tag);n.textContent=text;el.append(n);return n}
+async function call(op,params={}){
+ const r=await fetch('/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...params})})
+ const d=await r.json();if(!d.ok)throw Error(d.error);return d.result
+}
+function action(el,fn,event='onclick'){
+ if(typeof el==='string')el=$(el)
+ el[event]=async()=>{say('error','');el.disabled=true;try{await fn()}catch(e){say('error',e.message)}finally{el.disabled=false}}
+}
+async function download(op,id,slot){
+ const str=await call(op,{id,slot}),a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(str),c=>c.charCodeAt(0))],{type:'application/zip'}))
+ a.download='private-'+id+'-'+(slot?'reviewer-'+slot:op==='manuscript'?'manuscript':'archive')+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+function preview(){
+ const f=catalog.findings.find(x=>x.finding===$('choice').value)
+ say('preview',f.claim);say('scope',f.scope)
+}
+async function show(){
+ const id=$('list').value
+ $('view').hidden=true;$('empty').hidden=!!id
+ if(!id)return
+ const r=await call('view',{id});if(id!==$('list').value)return
+ current=r
+ const m=r.meta,received=r.slots.filter(s=>s.received)
+ $('view').hidden=false
+ say('status',(r.closed?'Closed':'Open')+' · '+received.length+' of '+r.slots.length+' returned')
+ say('finding',m.title);say('claim',m.claim);say('limits',m.scope);say('files',m.evidence)
+ say('ids',['round','finding','snapshot','manifest','package'].map(k=>k+' · '+m[k]).join(' / '))
+ say('stale',catalog&&m.package!==catalog.package?'An earlier evidence package is pinned. Assessments apply only to this version.':'')
+ $('assessment').replaceChildren();$('subject').replaceChildren()
+ $('finish').hidden=!!r.closed;$('closed').hidden=!r.closed;$('annotate').hidden=!received.length
+ $('reason').value=$('note').value=''
+ const counts={}
+ for(const s of r.slots){
+ const box=add($('assessment'),'article','')
+ add(box,'b','Reviewer '+s.slot+' · '+(s.received?'Received '+s.received:r.closed?'No return':'Awaiting assessment'))
+ if(!r.closed&&!s.received){
+ const p=add(box,'p','')
+ action(add(p,'button','Download private packet'),()=>download('kit',id,s.slot))
+ const label=add(box,'label','Returned assessment JSON')
+ const input=add(label,'input','');input.type='file';input.accept='.json'
+ action(add(box,'button','Import and seal'),async()=>{
+ const file=input.files[0];if(!file||file.size>1000000)throw Error('Select an assessment JSON under 1 MB.')
+ await call('import',{id,slot:s.slot,data:JSON.parse(await file.text())})
+ if(id===$('list').value)await show()
+ })
+ }
+ if(!s.assessment)continue
+ const v=s.assessment
+ counts[v.decision]=(counts[v.decision]||0)+1
+ add(box,'h3',v.reviewer+' · '+v.decision)
+ add(box,'p',(v.independent?'Independence declared':'Independence uncertain')+' · '+v.permission+' · '+(!v.receipt?'No receipt':v.receipt.passed?'Replay reported passed':'Replay reported problems'))
+ for(const key of ['expertise','conflicts','relationship','methods','assessment','limitations','references']){
+ add(box,'b',key[0].toUpperCase()+key.slice(1));add(box,'p',v[key])
+ }
+ $('subject').add(new Option('Reviewer '+s.slot,s.slot+'/0'))
+ v.objections.forEach((o,i)=>{
+ add(box,'b','Objection '+(i+1)+' · '+o.severity).className='warn'
+ add(box,'p',o.evidence);add(box,'p','Requested change · '+o.change)
+ $('subject').add(new Option('Reviewer '+s.slot+' · objection '+(i+1),s.slot+'/'+(i+1)))
+ })
+ }
+ say('summary',r.closed?Object.entries(counts).map(([k,n])=>k+' · '+n).join(' / ')||'No assessments received.':'Responses remain sealed until closure. Closing expires all unused invitations.')
+ say('reasonSaved','Closed '+r.closed+' · '+r.reason)
+ say('notes',r.notes.map(n=>[n.created,n.kind,n.author,'Reviewer '+n.slot+(n.item?' · objection '+n.item:''),n.note].join(' · ')).join('\n\n')||'No follow-up recorded.')
+}
+async function load(id){
+ const rounds=await call('list')
+ $('list').replaceChildren(...rounds.map(r=>new Option(r.title+' · '+(r.closed?'closed':'open')+' · '+r.id.slice(0,8),r.id)))
+ $('list').hidden=!rounds.length
+ if(rounds.some(r=>r.id===id))$('list').value=id
+ $('create').disabled=true
+ try{
+ catalog=await call('catalog')
+ $('choice').replaceChildren(...catalog.findings.map(f=>new Option((f.nomination?'Nominated · ':'')+f.title,f.finding)))
+ preview();$('create').disabled=false
+ }catch(e){catalog=null;say('error',e.message)}
+ await show()
+}
+$('choice').onchange=preview
+action('list',show,'onchange')
+action('refresh',()=>load($('list').value))
+action('create',async()=>{const id=await call('create',{package:catalog.package,finding:$('choice').value,count:+$('count').value});await load(id)})
+action('close',async()=>{
+ const id=current.meta.round,reason=$('reason').value
+ if(!reason.trim())throw Error('Explain why this round should close.')
+ if(!confirm('Permanently close this round? Unused packets will expire.'))return
+ await call('close',{id,reason,received:current.slots.filter(s=>s.received).map(s=>s.slot)});await load(id)
+})
+action('archive',()=>download('archive',current.meta.round))
+action('paper',()=>download('manuscript',current.meta.round))
+action('append',async()=>{
+ const [slot,item]=$('subject').value.split('/').map(Number)
+ await call('note',{id:current.meta.round,slot,item,kind:$('kind').value,author:$('author').value,note:$('note').value});await show()
+})
+load(location.hash.slice(1)).catch(e=>say('error',e.message))
+</script></html>

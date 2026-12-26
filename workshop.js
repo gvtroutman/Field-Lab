@@ -1,7 +1,7 @@
 (()=>{
  const post=async(path,data)=>{
   const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
-  if(!r.ok)throw Error('Field Lab could not do that. Is it still running?')
+  if(!r.ok)throw Error('qwxrk lab could not do that. Is it still running?')
   const out=await r.json()
   if(!out.ok)throw Error(out.error)
   return out.result
@@ -25,19 +25,32 @@
   if(!gl)return {load(){},clear(){}}
   const shader=(type,text)=>{const s=gl.createShader(type);gl.shaderSource(s,text);gl.compileShader(s);return s}
   const p=gl.createProgram()
-  gl.attachShader(p,shader(gl.VERTEX_SHADER,'attribute vec3 a,n;uniform mat3 r;uniform vec3 c;uniform float s,w;varying vec3 v;void main(){v=r*n;vec3 q=r*(a-c)*s;gl_Position=vec4(q.x/w,q.y,-q.z*.4,1.);}'))
+  gl.attachShader(p,shader(gl.VERTEX_SHADER,`
+   attribute vec3 a,n;
+   uniform mat3 r;
+   uniform vec3 c;
+   uniform float s,w;
+   varying vec3 v;
+   void main(){
+    vec3 q=r*((a-c)*s);
+    v=r*n;
+    gl_Position=vec4(q.x/w,q.y,-q.z*.4,1.);
+    gl_Position.xy*=.95*min(1.,w);
+   }`))
   gl.attachShader(p,shader(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 v;void main(){vec3 n=normalize(v);float d=max(dot(n,normalize(vec3(-.4,.7,.6))),0.),f=max(dot(n,normalize(vec3(.8,-.2,.4))),0.);gl_FragColor=vec4(vec3(.17,.19,.25)+vec3(.55,.72,.66)*d+vec3(.24,.18,.36)*f,1.);}'))
   gl.linkProgram(p);gl.useProgram(p)
   const u=k=>gl.getUniformLocation(p,k),buffer=gl.createBuffer()
-  let count=0,center=[0,0,0],scale=1,yaw=.6,pitch=-1.05,last
+  let count=0,center=[0,0,0],scale=1,yaw=.6,pitch=canvas.id==='view4'?0:-1.05,last
   function paint(){
-   const w=canvas.width=canvas.clientWidth*devicePixelRatio,h=canvas.height=canvas.clientHeight*devicePixelRatio
-   if(!w)return
+   const w=Math.round(canvas.clientWidth*devicePixelRatio),h=Math.round(canvas.clientHeight*devicePixelRatio)
+   if(canvas.width!==w)canvas.width=w
+   if(canvas.height!==h)canvas.height=h
+   if(!w||!h)return
    gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST)
    if(!count)return
    const [a,b,c,d]=[Math.cos(yaw),Math.sin(yaw),Math.cos(pitch),Math.sin(pitch)]
    gl.uniformMatrix3fv(u('r'),false,[a,c*b,d*b,-b,c*a,d*a,0,-d,c])
-   gl.uniform3fv(u('c'),center);gl.uniform1f(u('s'),scale*Math.min(1,w/h));gl.uniform1f(u('w'),w/h)
+   gl.uniform3fv(u('c'),center);gl.uniform1f(u('s'),scale);gl.uniform1f(u('w'),w/h)
    gl.drawArrays(gl.TRIANGLES,0,count)
   }
   canvas.onpointerdown=e=>{last=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)}
@@ -52,7 +65,12 @@
    if(k){yaw+=k[0];pitch+=k[1];paint();e.preventDefault()}
   }
   new ResizeObserver(paint).observe(canvas)
+  function upload(out,usage){
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,out,usage)
+    for(const [name,at] of [['a',0],['n',12]]){const i=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,at)}
+  }
   return {
+   surface(out){count=out.length/6;upload(out,gl.DYNAMIC_DRAW);paint()},
    clear(){count=0;paint()},
    load(data){
     const view=new DataView(data),n=view.getUint32(80,true),out=new Float32Array(n*18)
@@ -66,9 +84,8 @@
       lo[k]=Math.min(lo[k],x);hi[k]=Math.max(hi[k],x)
      }
     }
-    center=lo.map((v,k)=>(v+hi[k])/2);scale=1.9/Math.hypot(...lo.map((v,k)=>hi[k]-v));count=n*3
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,out,gl.STATIC_DRAW)
-    for(const [name,at] of [['a',0],['n',12]]){const i=gl.getAttribLocation(p,name);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,at)}
+    center=lo.map((v,k)=>(v+hi[k])/2);scale=2/Math.hypot(...lo.map((v,k)=>hi[k]-v));count=n*3
+    upload(out,gl.STATIC_DRAW)
     paint()
    }
   }
@@ -130,7 +147,7 @@
    if(!box.isConnected)return
    let s
    try{s=await(await fetch('/bench.json')).json()}
-   catch{status.textContent='Lost contact with Field Lab. Retrying…';benchTimer=setTimeout(check,3000);return}
+   catch{status.textContent='Lost contact with qwxrk lab. Retrying…';benchTimer=setTimeout(check,3000);return}
    button.disabled=s.running||!s.available
    if(!s.available){status.textContent='Model Bench was not found on this computer. Download the file instead.';return}
    if(!mine&&!s.running)return
@@ -168,6 +185,106 @@
 
  // Shape gallery ------------------------------------------------------------
  let gallery,shape,shapeFacts,size=80,onlyLiked=false,view3d,printer={nozzle:.4,bed:300}
+ const panel=$('morphPanel'),time=$('morphTime'),play=$('morphPlay')
+ let frame=null,discoveryView,batch,renderSurface,selected4
+ function select4(i){
+  const candidate=batch.results[i]
+  selected4=candidate
+  renderSurface=Discovery.surface(candidate.terms)
+  $('explain4').textContent=batch.version===1?'Multiply each unit direction u by this radius.':'The surface is the outer boundary of overlapping lobes. Each tunnel passes all the way through the shape.'
+  $('jumps4').replaceChildren()
+  const side=batch.cells||batch.repeats
+  const shown=side?Discovery.slice(candidate.terms,0).shown:0
+  const unit=batch.cells?' cells':' tiles'
+  $('window4').textContent=!side?'':BigInt(side)>BigInt(shown)?
+   'Preview of the first '+shown+' x '+shown+unit+'. Counts cover the full '+side+' x '+side+' grid.':
+   'Full grid of '+side+' x '+side+unit+'.'
+  let start=0
+  if(candidate.samples){
+   const connected=candidate.samples.filter(s=>s.parts===1)
+   const counts=[...new Set(connected.map(s=>s.holes))].sort((a,b)=>BigInt(a)>BigInt(b)?-1:1)
+   function jump(label,samples){
+    const best=samples.slice().sort((a,b)=>b.margin-a.margin)[0]
+    if(!best)return
+    $('jumps4').append(el('button',{textContent:label+' / '+best.time+' s',onclick:()=>{pauseMorph();showTime(best.time)}}))
+    return best.time
+   }
+   for(const n of counts){
+    const t=jump(n===1?'1 tunnel':BigInt(n).toLocaleString()+' tunnels',connected.filter(s=>s.holes===n))
+    if(n===counts[0]&&batch.version>=3)start=t
+   }
+   jump('Split apart',candidate.samples.filter(s=>s.parts>1))
+  }
+  $('formula4').textContent=Discovery.formula(candidate.terms)
+  Array.from($('picks4').children).forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+  pauseMorph();showTime(start)
+ }
+ function discover(seed=crypto.getRandomValues(new Uint32Array(1))[0],version=5){
+  if(version>=4&&!$('tiles4').reportValidity())return
+  discoveryView??=viewer($('view4'))
+  if(!discoveryView.surface){
+   $('status4').textContent='Enable WebGL to view discoveries.'
+   return
+  }
+  batch=Discovery.search(seed,version,$('tiles4').value)
+  $('version4').value=version
+  $('seed4').value=seed
+  $('status4').textContent='Batch '+batch.seed+' / 64 searched. '+(version>=3?'Higher scores favor sustained periods with multiple tunnels in one piece, splits and closures.':version===2?'Higher scores favor clear, lasting splits, rings and filled centers.':'Scores combine change in relative diameters with variation across directions.')
+  $('picks4').replaceChildren(...batch.results.map((r,i)=>el('button',{
+   textContent:'Shape '+(i+1)+' / '+r.score.toFixed(3),onclick:()=>select4(i)
+  })))
+  select4(0)
+ }
+ $('version4').onchange=()=>{
+  const version=Number($('version4').value)
+  $('tileControls4').hidden=version<4
+  $('unit4').textContent=version===5?'Cells per axis':'Tiles per axis'
+  $('method4').textContent=version===5?'Grow the shape without copying a tile. Gaps vary in a nonperiodic order along both axes.':version===4?'Repeat a moving grid in both directions.':'Replay or search with an earlier shape family.'
+ }
+ $('grow4').onclick=()=>{
+  if(!$('tiles4').reportValidity())return
+  $('tiles4').value=String(2n*BigInt($('tiles4').value))
+  discover(batch?.seed,Number($('version4').value))
+ }
+ $('discover4').onclick=()=>discover(undefined,Number($('version4').value))
+ $('replay4').onsubmit=e=>{e.preventDefault();discover($('seed4').valueAsNumber,Number($('version4').value))}
+ $('save4').onclick=()=>{
+  if(batch)save(new Blob([JSON.stringify(batch,null,2)],{type:'application/json'}),'discovery-'+batch.seed+(batch.cells?'-'+batch.cells.slice(0,32)+'cells':batch.repeats?'-'+batch.repeats.slice(0,32)+'tiles':'')+'.json')
+ }
+ function showTime(t){
+  time.value=t
+  $('morphReadout').textContent=t.toFixed(2)+' s'
+  if(renderSurface)discoveryView.surface(renderSurface(t))
+  let label=''
+  if(selected4?.samples){
+   const {parts,holes}=Discovery.slice(selected4.terms,t)
+   label=parts+(parts===1?' piece':' pieces')+' / '+(holes===1?'1 tunnel':BigInt(holes).toLocaleString()+' tunnels')
+  }
+  if($('state4').textContent!==label)$('state4').textContent=label
+ }
+ function pauseMorph(){
+  cancelAnimationFrame(frame)
+  frame=null
+  play.textContent='Play'
+ }
+ function resetMorph(){pauseMorph();showTime(0)}
+ play.onclick=()=>{
+  if(!renderSurface)return
+  if(frame!==null)return pauseMorph()
+  const start=performance.now()-1000*time.valueAsNumber
+  function tick(now){
+   showTime(Math.max(0,now-start)/1000%8)
+   frame=requestAnimationFrame(tick)
+  }
+  play.textContent='Pause'
+  frame=requestAnimationFrame(tick)
+ }
+ time.oninput=()=>{pauseMorph();showTime(time.valueAsNumber)}
+ $('morphReset').onclick=resetMorph
+ panel.ontoggle=()=>{if(!panel.open)pauseMorph();else if(!batch)discover()}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseMorph()})
+ new MutationObserver(()=>{if($('galleryPage').hidden)pauseMorph()})
+  .observe($('galleryPage'),{attributes:true,attributeFilter:['hidden']})
  const flow=wizard($('galleryFlow'))
  const things=[[24,'a coin'],[43,'a golf ball'],[67,'a tennis ball'],[95,'a coffee mug'],[130,'a grapefruit'],[180,'a dinner fork'],[230,'a soccer ball'],[300,'a sheet of paper']]
  const like=r=>gallery.favorites.some(f=>f[0]===r.seed&&f[1]===r.index)
@@ -184,7 +301,7 @@
  const overall=c=>c.some(v=>v[0]===false)?['Change the size first','bad']:c.some(v=>v[0]===null)?['Ready to print, with a note','ok']:['Ready to print','good']
  const checkList=c=>el('ul',{className:'checks'},...c.map(([ok,title,text])=>el('li',{className:ok===false?'bad':ok===null?'ok':'good'},el('b',{textContent:(ok===false?'✕ ':ok===null?'! ':'✓ ')+title}),el('span',{textContent:text}))))
  function live(){
-  $('shapeName').textContent='Shape '+(gallery.shapes.indexOf(shape)+1)+' of '+gallery.shapes.length
+  $('shapeName').textContent='Shape '+(gallery.shapes.indexOf(shape)+1)+' of '+gallery.shapes.length+' / '+shape.family+' / v'+shape.version
   if(!shapeFacts){$('shapeFacts').textContent='Measuring this shape…';$('shapeVerdict').textContent='';return}
   const e=shapeFacts.extents.map(v=>(v*size).toFixed(0)),v=overall(verdicts())
   $('shapeFacts').textContent=e.join(' × ')+' mm · '+shape.handles+' holes through it · up to '+(shapeFacts.volume*size**3/1000).toFixed(0)+' cm³ of plastic if solid'
@@ -210,6 +327,7 @@
   for(const r of rows){
    const b=el('button',{className:'pick'},el('img',{loading:'lazy',src:at(r)+'png',alt:''})),star=el('button',{className:'star'})
    const place=gallery.shapes.indexOf(r)+1
+   b.append(el('small',{textContent:r.version===2?r.family:'Legacy'}))
    b.setAttribute('aria-label','Choose shape '+place);b.setAttribute('aria-pressed',r===shape)
    b.onclick=()=>{for(const o of grid.querySelectorAll('.pick'))o.setAttribute('aria-pressed',o===b);choose(r)}
    const mark=()=>{star.textContent=like(r)?'★':'☆';star.setAttribute('aria-pressed',like(r));star.setAttribute('aria-label','Favorite shape '+place)}
@@ -243,7 +361,7 @@
  function sendStep(){
   if(!shapeFacts)return el('p',{textContent:'Measuring this shape…'})
   const id=(shape.seed-20700000000000)+'-'+shape.index
-  return [recap('Field Lab shape '+id+'\nSize: '+shapeFacts.extents.map(v=>(v*size).toFixed(0)).join(' × ')+' mm\nThinnest walls: about '+(shapeFacts.wall*size).toFixed(1)+' mm\nSupports: '+(shapeFacts.overhang<.02?'probably not needed':'on')+'\nResult: '+overall(verdicts())[0]),
+  return [recap('qwxrk lab shape '+id+'\nSize: '+shapeFacts.extents.map(v=>(v*size).toFixed(0)).join(' × ')+' mm\nThinnest walls: about '+(shapeFacts.wall*size).toFixed(1)+' mm\nSupports: '+(shapeFacts.overhang<.02?'probably not needed':'on')+'\nResult: '+overall(verdicts())[0]),
    el('a',{textContent:'Download print file (STL)',href:at(shape)+size+'.stl',download:'field-shape-'+id+'-'+size+'mm.stl'}),
    benchBox(()=>post('/shape-bench',{seed:shape.seed,index:shape.index,size}))]
  }
@@ -258,7 +376,7 @@
     if(!fresh.shapes.includes(shape))fresh.shapes.push(shape)
    }
    gallery=fresh
-   $('galleryNote').textContent=gallery.shapes.length?num(gallery.total)+' shapes passed the geometry checks. These '+gallery.shapes.length+' are clearly different from each other.':'No shapes have passed yet. Leave the Shape search running and come back.'
+   $('galleryNote').textContent=gallery.shapes.length?num(gallery.current)+' v2 passes under the expanded checks. '+num(gallery.total-gallery.current)+' legacy passes used the earlier screen. Similar results are grouped within each version. Novelty is unconfirmed.':'No shapes have passed yet. Leave the Shape search running and come back.'
    $('galleryWork').hidden=!gallery.shapes.length
    if(!gallery.shapes.length)return
    if(!first){live();if(!flow.at)flow.redraw();return}
@@ -283,18 +401,18 @@
   const xs=r.curve.map(p=>p[0]),x0=Math.min(...xs),x1=Math.max(...xs),panel=r.kind==='panel',top=panel?1:Math.max(...r.curve.map(p=>p[1]))*1.15
   const X=v=>90+(v-x0)/(x1-x0||1)*780,Y=v=>270-v/top*245
   c.clearRect(0,0,W,H);c.font='24px system-ui'
-  if(panel){c.fillStyle='#b5a3ff22';c.fillRect(X(r.band[0]),25,X(r.band[1])-X(r.band[0]),245)}
+  if(panel){c.fillStyle='#f3745f22';c.fillRect(X(r.band[0]),25,X(r.band[1])-X(r.band[0]),245)}
   const raw=(x1-x0)/5,power=10**Math.floor(Math.log10(raw)),step=Math.max(1,[1,2,5,10].find(k=>k*power>=raw)*power)
-  for(let x=Math.ceil(x0/step)*step;x<=x1;x+=step){c.fillStyle='#9ca0b1';c.textAlign='center';c.fillText(x,X(x),300)}
+  for(let x=Math.ceil(x0/step)*step;x<=x1;x+=step){c.fillStyle='#afb4b2';c.textAlign='center';c.fillText(x,X(x),300)}
   for(let i=0;i<=4;i++){
    const v=top*i/4
-   c.fillStyle='#2a2c35';c.fillRect(90,Y(v),780,1)
-   c.fillStyle='#9ca0b1';c.textAlign='right';c.fillText(panel?pct(v):v.toFixed(1)+' W',80,Y(v)+8)
+   c.fillStyle='#384144';c.fillRect(90,Y(v),780,1)
+   c.fillStyle='#afb4b2';c.textAlign='right';c.fillText(panel?pct(v):v.toFixed(1)+' W',80,Y(v)+8)
   }
   c.textAlign='center';c.beginPath();r.curve.forEach(p=>c.lineTo(X(p[0]),Y(p[1])));c.lineWidth=4;c.strokeStyle='#6bdaca';c.stroke()
   const best=!panel&&r.curve.find(p=>p[0]===r.fins)
   if(best){c.beginPath();c.arc(X(best[0]),Y(best[1]),9,0,7);c.fillStyle='#ffd48b';c.fill()}
-  c.fillStyle='#9ca0b1';c.fillText(panel?'Pitch in Hz. Shaded: the range you chose':'Number of fins. Gold: the best choice',480,333)
+  c.fillStyle='#afb4b2';c.fillText(panel?'Pitch in Hz. Shaded: the range you chose':'Number of fins. Gold: the best choice',480,333)
   canvas.setAttribute('aria-label',panel?'Predicted share of sound absorbed at each pitch':'Predicted watts for each number of fins')
  }
  async function stl(part){
@@ -337,7 +455,7 @@
    'Heat sink, '+r.width+' × '+r.length+' × '+r.height+' mm, '+r.material.toLowerCase()+'\nPredicted: '+r.score.toFixed(1)+' watts at '+r.rise+' °C above the room, in still air\nFins: '+r.fins+', each '+r.thickness+' mm thick with '+r.gap+' mm gaps\nMaterial: '+r.grams.toFixed(0)+' g\nMount it with the fins running up and down'
   const buttons=(panel?[['tile','Front tile'],['lid','Back plate']]:[['sink','Heat sink']]).map(([id,label])=>{
    const b=el('button',{textContent:'Download '+label.toLowerCase()+' (STL)'})
-   b.onclick=async()=>{try{save(await(await stl(id)).blob(),'field-lab-'+id+'.stl')}catch(e){b.textContent=e.message}}
+   b.onclick=async()=>{try{save(await(await stl(id)).blob(),'qwxrk-lab-'+id+'.stl')}catch(e){b.textContent=e.message}}
    return b
   })
   return [recap(text),el('div',{className:'row left'},...buttons),

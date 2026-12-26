@@ -14,6 +14,8 @@ import workshop
 import frontier
 import sensitivity
 import questions
+import question_campaign
+import question_director
 import replication
 import thermal_pilot
 import physical_study
@@ -36,6 +38,7 @@ turn=0
 
 def init(folder, campaigns=False):
     global db,key,sky,registry
+    Handler.campaign_index=folder/'reports'/'summary.json'
     sky=folder/'sky'/'report.json'
     folder.mkdir(exist_ok=True,parents=True)
     registry=replication.Registry(folder)
@@ -224,7 +227,7 @@ def finish(d):
     return True
 
 def status():
-    out={'canSimulate':True,'canBuild':True,'workers':[(w,s) for w,(t,s) in workers.items() if time.time()-t<12],'errors':errors}
+    out={'canSimulate':True,'canBuild':True,'canResearch':True,'canDirect':True,'workers':[(w,s) for w,(t,s) in workers.items() if time.time()-t<12],'errors':errors}
     for name,on in db.execute('SELECT * FROM settings'):
         n,count=db.execute('SELECT coalesce(sum(n),0),count(n) FROM jobs WHERE name=?',(name,)).fetchone()
         if name in open_math.NAMES:
@@ -255,6 +258,7 @@ def status():
     return out
 
 class Handler(BaseHTTPRequestHandler):
+    campaign_index=ROOT/'data'/'reports'/'summary.json'
     def log_message(self,*args):pass
     def send(self,b,kind='application/json'):
         if kind=='application/json':b=json.dumps(b).encode()
@@ -398,6 +402,18 @@ class Handler(BaseHTTPRequestHandler):
         return not origin or origin=='http://'+self.headers['Host']
     def do_POST(self):
         if not self.valid() or self.headers.get('Content-Type')!='application/json' or not self.valid_origin():return self.send_error(403)
+        if self.path=='/question-queue':
+            if not self.headers.get('Origin'):return self.send_error(403)
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                if not 0<size<=100000:return self.send_error(413)
+                request=json.loads(self.rfile.read(size))
+                if not isinstance(request,dict):raise ValueError('Invalid queue request.')
+                return self.send(dict(ok=True,**self.server.director.handle(request)))
+            except (ValueError,TypeError,KeyError,OverflowError,RecursionError,sqlite3.ProgrammingError) as exc:
+                return self.send(dict(ok=False,error=str(exc) if isinstance(exc,ValueError) else 'Invalid queue request.'))
+            except sqlite3.Error:
+                return self.send(dict(ok=False,error='Queue storage unavailable. Check the coordinator.'))
         if self.path=='/physical':
             if not self.headers.get('Origin'):return self.send_error(403)
             try:
@@ -506,7 +522,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/replicate':
             if not self.headers.get('Origin'):return self.send_error(403)
             return replication.respond(self,registry)
-        if self.path not in ('/simulate','/build-simulation','/history-toggle') and self.path not in ('/sensitivity','/toggle','/spectral-run','/citizen-toggle','/research-run','/goal.stl',*tools.POST) and not secrets.compare_digest(self.headers.get('X-Worker',''),key):return self.send_error(403)
+        if self.path not in ('/simulate','/build-simulation','/question-campaign','/history-toggle') and self.path not in ('/sensitivity','/toggle','/spectral-run','/citizen-toggle','/research-run','/goal.stl',*tools.POST) and not secrets.compare_digest(self.headers.get('X-Worker',''),key):return self.send_error(403)
         try:
             size=int(self.headers['Content-Length'])
             if not 0<size<100000:raise ValueError()
@@ -515,11 +531,14 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=='/history-toggle':
                 history.toggle()
                 return self.send(history.state())
-            if self.path in ('/simulate','/build-simulation'):
+            if self.path in ('/simulate','/build-simulation','/question-campaign'):
                 if not question_slot.acquire(blocking=False):
                     return self.send(dict(ok=False,error='Another simulation is running. Try again shortly.'))
                 try:
-                    result=freeform.build(d['question']) if self.path=='/build-simulation' else questions.run(d)
+                    if self.path=='/question-campaign':
+                        result=question_campaign.run(d, self.campaign_index)
+                    else:
+                        result=freeform.build(d['question']) if self.path=='/build-simulation' else questions.run(d)
                 except (ValueError,KeyError,TypeError,OverflowError) as error:
                     return self.send(dict(ok=False,error=str(error) if isinstance(error,ValueError) else 'Invalid experiment settings.'))
                 finally:
@@ -606,6 +625,7 @@ if __name__=='__main__':
         ap.error(f'Cannot open local port {port}. Stop the existing lab or choose --port and a separate --data folder. {exc}')
     try:
         init(args.data,args.missions)
+        question_director.attach(server,args.data,question_slot)
     except (OSError,sqlite3.Error) as exc:
         server.server_close()
         ap.error(f'Cannot initialize local storage. Check folder permissions and free space. Stop any other coordinator using this folder. {exc}')
@@ -624,5 +644,6 @@ if __name__=='__main__':
         server.serve_forever()
     except KeyboardInterrupt:pass
     finally:
+        server.director.stop.set()
         for p in children:p.terminate()
         server.server_close()

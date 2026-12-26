@@ -1,0 +1,128 @@
+{
+  "period_days": 6.265585308349193,
+  "epoch_btjd": 1325.5106549297964,
+  "duration_days": 0.10200000000000001,
+  "1": {
+    "url": "https://archive.stsci.edu/missions/tess/tid/s0001/0000/0002/6113/6679/tess2018206045859-s0001-0000000261136679-0120-s_lc.fits",
+    "sha256": "1eecffff3afa7e8c4ad763b6907e62447bacf339968292d86be45acd9bf1d609",
+    "cadences": 18264,
+    "predicted": [
+      {
+        "event": 0,
+        "inside": 73,
+        "outside": 147,
+        "sap_tenths_ppm": 2660,
+        "depth_tenths_ppm": 3423
+      },
+      {
+        "event": 1,
+        "inside": 72,
+        "outside": 147,
+        "sap_tenths_ppm": 2903,
+        "depth_tenths_ppm": 2696
+      },
+      {
+        "event": 2,
+        "inside": 74,
+        "outside": 140,
+        "sap_tenths_ppm": 2835,
+        "depth_tenths_ppm": 2866
+      },
+      {
+        "event": 3,
+        "inside": 68,
+        "outside": 144,
+        "sap_tenths_ppm": 3126,
+        "depth_tenths_ppm": 2889
+      },
+      {
+        "event": 4,
+        "inside": 73,
+        "outside": 146,
+        "sap_tenths_ppm": 2901,
+        "depth_tenths_ppm": 3138
+      }
+    ],
+    "control": [
+      {
+        "event": 0,
+        "inside": 72,
+        "outside": 147,
+        "sap_tenths_ppm": -302,
+        "depth_tenths_ppm": -313
+      },
+      {
+        "event": 1,
+        "inside": 73,
+        "outside": 146,
+        "sap_tenths_ppm": -410,
+        "depth_tenths_ppm": -498
+      },
+      {
+        "event": 3,
+        "inside": 74,
+        "outside": 148,
+        "sap_tenths_ppm": 122,
+        "depth_tenths_ppm": 229
+      },
+      {
+        "event": 4,
+        "inside": 65,
+        "outside": 145,
+        "sap_tenths_ppm": 1102,
+        "depth_tenths_ppm": 378
+      }
+    ]
+  },
+  "4": {
+    "url": "https://archive.stsci.edu/missions/tess/tid/s0004/0000/0002/6113/6679/tess2018292075959-s0004-0000000261136679-0124-s_lc.fits",
+    "sha256": "92a59bb156b927c5df6b4ab7c7e5bd7bdd884f523aeda2764c64712cfc27bfcf",
+    "cadences": 14642,
+    "predicted": [
+      {
+        "event": 14,
+        "inside": 71,
+        "outside": 147,
+        "sap_tenths_ppm": 31704,
+        "depth_tenths_ppm": 4354
+      },
+      {
+        "event": 16,
+        "inside": 72,
+        "outside": 146,
+        "sap_tenths_ppm": 2505,
+        "depth_tenths_ppm": 2304
+      },
+      {
+        "event": 17,
+        "inside": 73,
+        "outside": 147,
+        "sap_tenths_ppm": 2950,
+        "depth_tenths_ppm": 3227
+      }
+    ],
+    "control": [
+      {
+        "event": 14,
+        "inside": 73,
+        "outside": 143,
+        "sap_tenths_ppm": -297,
+        "depth_tenths_ppm": 144
+      },
+      {
+        "event": 16,
+        "inside": 73,
+        "outside": 147,
+        "sap_tenths_ppm": -96,
+        "depth_tenths_ppm": 5
+      },
+      {
+        "event": 17,
+        "inside": 66,
+        "outside": 146,
+        "sap_tenths_ppm": 383,
+        "depth_tenths_ppm": -418
+      }
+    ]
+  }
+}

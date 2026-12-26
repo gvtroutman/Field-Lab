@@ -2,10 +2,10 @@
 ;(()=>{
  const desktop=!window.publicLab
  const titles=desktop?
-  {home:'Home',explore:'Discover',research:'Investigate',analyze:'Analyze',reproduce:'Reproduce',publish:'Publish',notebook:'Notebook'}:
+  {home:'Home',explore:'Explore',research:'Research',analyze:'Analyze',reproduce:'Reproduce',notebook:'Notebook',publish:'Publish'}:
   {home:'Home',explore:'Explore',research:'Research',analyze:'Analyze',notebook:'Notebook',publish:'Publish'}
  const hints={
-  home:'Start a study or pick up where you left off.',
+  home:'Ask a question, try a study or pick up where you left off.',
   explore:'Search the experiment library. Inspect a recorded project before running it.',
   research:'Choose a method, review the inputs and run the experiment locally.',
   analyze:'Compare the calculation with its prediction and inspect the evidence.',
@@ -13,6 +13,11 @@
   notebook:'Resume a saved study, record observations and plan follow-up experiments.',
   publish:'Prepare files for review. All downloads stay local until you share them.'
  }
+ const experiments=[
+  ['transit','Measure a star’s dip','Adjust the TESS time window','M1 8L10 7 19 10 30 7 38 12 44 30 53 34 61 30 67 12 76 7 85 9 99 7'],
+  ['rain','Route the rain','Test a channel capacity','M5 4l26 17v14M22 4l9 8 12 12v11M39 4l11 10v21M61 4L50 14M78 4l-9 8-12 12v11M95 4L69 21v14'],
+  ['grid','Avoid three in a line','Place points on a 6 × 6 grid','M20 5h1m25 0h1m25 0h1M32 17h1m25 0h1m25 0h1M20 30h1m37 0h1m13 0h1']
+ ]
  const icons=[
   'M3 10 12 3l9 7v10h-6v-6H9v6H3Z',
   'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
@@ -27,10 +32,12 @@
  stage.hidden=true
  stage.setAttribute('role','main')
  $('welcome').after(stage)
+ const questionBox=$('notebook'),questionAnchor=document.createComment('question box')
+ if(questionBox&&!window.publicLab)questionBox.before(questionAnchor)
  const host=$('portableLab'),anchor=document.createComment('project editor')
  host.before(anchor)
  const routes=Object.keys(titles)
- if(desktop)icons.splice(4,2,'M4 11a8 8 0 1 1 2 7M4 5v6h6m-1 2 2 2 5-6',icons[5],icons[4])
+ if(desktop)icons.splice(4,0,'M4 11a8 8 0 1 1 2 7M4 5v6h6m-1 2 2 2 5-6')
  nav.querySelector('.sectionLabel').textContent='Tools'
  nav.insertAdjacentHTML('afterbegin','<div class="sectionLabel">Workspace</div>'+routes.map((key,i)=>
   `<a href="#work/${key}" data-space-link="${key}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i]}"/></svg>${titles[key]}</a>`).join(''))
@@ -38,38 +45,38 @@
  $('crumb').after(Object.assign(document.createElement('button'),{id:'commandKey',textContent:'Find  ·  Ctrl K',title:'Find a destination or experiment'}))
  stage.innerHTML=`<style>
  body[data-space] main,body[data-space] #export,body[data-space] #welcome{display:none!important}
- body[data-space] nav .active{background:transparent;color:#b0b3c2}
- nav a[aria-current=page]{background:#30284a;color:#d3c7ff}
+ body[data-space] nav .active{background:transparent;color:#c9c8c1}
+ nav a[aria-current=page]{background:#452825;color:#ffb29e;box-shadow:inset 3px 0 var(--brand)}
  #workStage{max-width:1210px;margin:auto;padding:clamp(22px,4vw,52px) var(--space) 80px;overflow-wrap:anywhere}
  #workStage h1{font-size:clamp(30px,3vw,42px);outline:0}
- #workStage p{line-height:1.6;color:#b2b6c6}
- #workStage h2{font-size:20px}
+ #workStage p{line-height:1.6;color:#c9c8c1}
+ #workStage h2{font-size:23px;text-wrap:balance}
  #workStage button,#commandKey{min-height:38px}
- #workStage button.primary,#workStage .forward{background:#c4b5ff;color:#1c1631;border-color:transparent}
- #workStage button.primary:hover,#workStage .forward:hover{background:#ddd4ff}
+ #workStage button.primary,#workStage .forward{background:var(--oxide);color:var(--paper);border-color:transparent}
+ #workStage button.primary:hover,#workStage .forward:hover{background:var(--oxide-hover)}
  #workStage .tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0}
  #workStage .tools:empty{display:none}
- #workStage .kicker{font-size:11px;text-transform:uppercase;letter-spacing:.13em;color:#a7ebdc;font-weight:650}
- #workStage .feature{border:1px solid #454063;border-radius:18px;background:radial-gradient(ellipse at 85% 20%,#34304f,transparent 68%),#191a26;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:28px;padding:clamp(20px,3vw,38px);margin:26px 0}
- #workStage .feature h2{font-size:clamp(24px,2.5vw,34px);line-height:1.16;margin:14px 0}
- #workStage .feature p{color:#cfcede;max-width:50ch}
+ #workStage .kicker{font:700 11px/1.4 Arial,sans-serif;text-transform:uppercase;letter-spacing:.13em;color:#ff9882;font-weight:650}
+ #workStage .feature{border:1px solid #864538;border-radius:18px;background:radial-gradient(ellipse at 85% 20%,#452825,transparent 68%),#192023;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:28px;padding:clamp(20px,3vw,38px);margin:26px 0}
+ #workStage .feature h2{font-size:clamp(26px,2.6vw,36px);line-height:1.16;margin:14px 0}
+ #workStage .feature p{color:#e5e2da;max-width:50ch}
  #workStage .feature svg{display:block;width:100%;height:auto}
  #workStage .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin:14px 0 26px}
- #workStage .tile{display:flex;align-items:start;flex-direction:column;text-align:left;justify-content:flex-start;gap:10px;padding:19px;background:#191a22;border:1px solid #343645;border-radius:14px;min-width:0}
- #workStage .tile:hover{border-color:#a492ee;background:#242333}
- #workStage .tile strong{color:#f1effa;font-size:16px;line-height:1.4}
- #workStage .tile small{color:#b0afc8;margin-top:auto}
- #workStage .tools input,#workStage .tools select,#quickFind input{background:#15161d;border:1px solid #494a5b;border-radius:9px;padding:12px;color:#fff;font:inherit;max-width:100%}
+ #workStage .tile{display:flex;align-items:start;flex-direction:column;text-align:left;justify-content:flex-start;gap:10px;padding:19px;background:#192023;border:1px solid #384144;border-radius:14px;min-width:0}
+ #workStage .tile:hover{border-color:#f3745f;background:#322322}
+ #workStage .tile strong{color:#f7f4ec;font:400 19px/1.28 var(--display);letter-spacing:-.012em}
+ #workStage .tile small{color:#c9c8c1;margin-top:auto}
+ #workStage .tools input,#workStage .tools select,#quickFind input{background:#151c1f;border:1px solid #626969;border-radius:9px;padding:12px;color:#fff;font:inherit;max-width:100%}
  #searchStudies{flex:1;min-width:min(100%,230px)}
  #workStage #portableLab{margin:18px 0;padding:clamp(14px,2vw,24px);min-width:0}
  #workStage #portableLab :is(input,textarea,select){font-size:15px}
  #workStage #portableLab label{font-size:14px}
- #workStage #portableLab summary{cursor:pointer;color:#d3c5ff;padding:10px 0}
+ #workStage #portableLab summary{cursor:pointer;color:#ffb29e;padding:10px 0}
  #workStage #pShelf{margin-bottom:12px}
  #workStage #pBook,#workStage #pEvidence{margin-top:0;padding-top:0;border:0}
  #workStage #pStatus:empty{display:none}
  #workStage #pStatus.warn{color:#ffd098}
- #workStage #pFinding{font-size:19px;color:#f2efff}
+ #workStage #pFinding{font-size:19px;color:#f7f4ec}
  #phaseChart svg{display:block;width:min(100%,510px);margin:auto}
  #workStage:not([data-view=analyze]) :is(#phaseChart,#runDetails){display:none}
  #workStage #pOutput{max-height:320px}
@@ -85,14 +92,14 @@
  #workStage:is([data-view=home],[data-view=explore]) #portableLab:has(#pStatus:not(.warn)){display:none}
  #workStage #pTimeline pre,#workStage #portableLab pre{overflow:auto;max-width:100%}
  #workStage #pSetup>div:first-child,#workStage #pSetup>p{display:none}
- #workStage .context{background:#1b1d25;padding:16px 18px;border-radius:12px;border:1px solid #343540}
+ #workStage .context{background:#192023;padding:16px 18px;border-radius:12px;border:1px solid #384144}
  #workStage .context p{margin:6px 0}
- #quickFind{width:min(540px,94vw);padding:18px;border:1px solid #55516a;border-radius:16px;background:#1a1924;color:white}
+ #quickFind{width:min(540px,94vw);padding:18px;border:1px solid #626969;border-radius:16px;background:#192023;color:white}
  #quickFind::backdrop{background:#05060bc9}
  #quickFind input{width:100%;margin:12px 0}
  #commands{max-height:50vh;overflow:auto}
  #commands button{width:100%;justify-content:flex-start;text-align:left;background:transparent;border:0;padding:12px}
- #commands button:is(:hover,:focus){background:#353048;outline-offset:-2px}
+ #commands button:is(:hover,:focus){background:#452825;outline-offset:-2px}
  @media(max-width:760px){#workStage .feature{grid-template-columns:1fr;gap:16px}#workStage .feature svg{max-height:185px}#commandKey{font-size:12px;padding:5px 8px}body:not([data-space]) #commandKey{display:none}}
  </style>
  <div class="row"><h1 id="workTitle" tabindex="-1"></h1><button class="forward" id="workNew">+ New project</button></div>
@@ -164,6 +171,11 @@
    $('stagePicker').value=key
   }
   $('workHint').textContent=hints[key]
+  if(questionAnchor.parentNode){
+   if(key==='home'||key==='research')$('workHome').before(questionBox)
+   else questionAnchor.after(questionBox)
+   notebook.update()
+  }
   $('workHome').hidden=key!=='home'
   $('workExplore').hidden=key!=='explore'
   $('workNew').hidden=key==='research'
@@ -177,6 +189,7 @@
   delete document.body.dataset.space
   stage.hidden=true
   anchor.after(host)
+  if(questionAnchor.parentNode)questionAnchor.after(questionBox)
   links.forEach(a=>a.removeAttribute('aria-current'))
   if(state)render()
  }
@@ -204,7 +217,7 @@
  }
  function sync(){
   if(!current)return
-  if(window.publicLab)return window.publicLab.render(current,catalog,go,preview,tile)
+  if(window.publicLab)return window.publicLab.render(current,catalog,go,preview,tile,experimentTiles)
   const editing=!$('pForm').hidden, saved=!$('pBook').hidden, evidence=!$('pEvidence').hidden
   updateLesson()
   $('comparisonPanel').hidden=true
@@ -241,14 +254,14 @@
     start()
    }
   }else if(current==='notebook'){
-   note=saved?'Notes and runs are kept on this coordinator.':'Resume a notebook below or enable recording in Investigate and run a project.'
+   note=saved?'Notes and runs are kept on this coordinator.':'Resume a notebook below or enable recording in Research and run a project.'
    if(!saved)start()
    else{jump('research','Review project');jump('publish','Prepare exports →')}
   }else if(current==='reproduce'){
    const baseline=editing&&window.projectReplayBaseline()
    const ready=!!baseline
    const checked=ready&&['match','mismatch'].includes(last?.status)
-   note=!ready?'Open a recorded project or calculate a baseline in Investigate.':
+   note=!ready?'Open a recorded project or calculate a baseline in Research.':
     checked?(last.status==='match'?'Matched the recorded result.':'Mismatch. Keep the original and investigate the differences.'):'Ready to compare with the recorded result.'
    if(ready){
     add($('pRecord').checked?'Replay and record locally':'Replay without notebook',()=>$('pRun').click())
@@ -288,6 +301,15 @@
   }
   return el
  }
+ // The public site and the desktop lab open the same three studies differently.
+ function experimentTiles(action){
+  return experiments.map(([key,title,description,d])=>{
+   const card=tile({rain:'Water',grid:'Geometry',transit:'Astronomy'}[key],title,description+' →',()=>action(key))
+   card.id='run-'+key
+   card.firstChild.insertAdjacentHTML('afterend','<svg width="100%" height="62" viewBox="0 0 100 40" aria-hidden="true"><path d="'+d+'" stroke="#ff9882" stroke-width="'+(key==='grid'?5:1.7)+'" stroke-linecap="round" fill="none"/></svg>')
+   return card
+  })
+ }
  function recent(list){
   const area=$('recentWork')
   area.replaceChildren()
@@ -322,15 +344,17 @@
   const predicted=p.primary.predicted
   const bars=p.phases.map(({median,step})=>{
    const h=Math.max(1,Math.abs(median)*76/peak)
-   return `<rect x="${13+step*22}" y="${median>=0?102-h:102}" width="13" height="${h}" rx="2" fill="${step===0?'#8ce8cf':step===4?'#ffc194':'#b2a0f8'}"/>`
+   return `<rect x="${13+step*22}" y="${median>=0?102-h:102}" width="13" height="${h}" rx="2" fill="${step===0?'#f7f4ec':step===4?'#efbb78':'#f3745f'}"/>`
   }).join('')
   target.innerHTML=`<svg viewBox="0 0 374 216" role="img" aria-label="Sector 8 median dip depth by phase. Predicted phase median ${predicted} parts per million.">
   <path d="M8 36H366 M8 69H366 M8 135H366 M8 168H366" stroke="#ffffff18"/>
-  <path d="M8 102H366" stroke="#9b98ae"/>${bars}
-  <g font-size="12" fill="#c4bfd6"><text x="12" y="15" fill="#8ce8cf">${predicted} ppm</text><text x="12" y="191">Predicted</text><text x="100" y="191" fill="#ffc194">Control</text><text x="364" y="191" text-anchor="end">16 phase offsets</text></g></svg>`
+  <path d="M8 102H366" stroke="#afb4b2"/>${bars}
+  <g font-size="12" fill="#c9c8c1"><text x="12" y="15" fill="#f7f4ec">${predicted} ppm</text><text x="12" y="191">Predicted</text><text x="100" y="191" fill="#efbb78">Control</text><text x="364" y="191" text-anchor="end">16 phase offsets</text></g></svg>`
  }
  $('searchStudies').oninput=$('studyGroup').onchange=filter
  if(!window.publicLab){
+  stage.querySelector('.feature').insertAdjacentHTML('afterend','<div class="row"><h2>Try an experiment</h2><button id="allStudies">View all →</button></div><div class="tiles" id="localStudies"></div>')
+  $('allStudies').onclick=()=>go('explore')
   const physical=document.createElement('button')
   physical.textContent='Physical experiments ↗'
   physical.onclick=()=>window.open('/physical','_blank','noopener')
@@ -437,6 +461,8 @@
    #studySteps button:hover,#studySteps button[aria-current]{border-color:#ff9882;color:#ffb29e}
    #stagePicker{display:none;width:100%;margin-bottom:16px;background:#192023;color:white;font:inherit;border:1px solid #626969;border-radius:8px;padding:10px}
    @media(max-width:1100px){#studySteps{display:none}#stagePicker{display:block}}
+   #workStage[data-view=home] :is(#studySteps,#stagePicker){display:none}
+   #workStage h1:focus-visible{outline:0}
    #firstStudy{margin:22px 0 28px;border:1px solid #535b58;background:#192023;border-radius:16px;padding:clamp(16px,3vw,30px)}
    #firstStudy h2{margin:12px 0 6px;font-size:clamp(23px,2.6vw,32px);line-height:1.22}
    #firstStudy p{margin:8px 0;max-width:68ch}
@@ -504,6 +530,8 @@
   const home=current==='home'&&$('pForm').hidden
   const review=current==='research'&&lesson
   const outcome=current==='analyze'&&lesson?.result
+  if(home)$('localStudies').after($('firstStudy'))
+  else $('workHint').after($('firstStudy'))
   $('firstStudy').hidden=!(home||review||outcome)
   if($('firstStudy').hidden)return
   const key=home?$('discipline').value:lesson.key
@@ -527,7 +555,7 @@
     lesson={key,answer}
    }),!entry)
   }else if(review){
-   $('lessonStep').textContent=field+' · 2 / 3 · Investigate'
+   $('lessonStep').textContent=field+' · 2 / 3 · Research'
    status.textContent='Your prediction · '+(lesson.answer?yes:no)+'. '+($('pRecord').checked?'The run and full inputs will be saved to a local notebook.':'Notebook recording is off. Download your project after replay.')
    add('Replay locally',()=>$('pRun').click(),$('pRun').disabled)
    add('Inspect inputs',()=>$('pInputs').focus())
@@ -562,6 +590,7 @@
    $('tryForecast').disabled=false
    $('tryForecast').onclick=()=>inspect(forecast)
   }
+  if(desktop)$('localStudies').replaceChildren(...experimentTiles(key=>inspect(catalog.find(e=>e.path==='examples/'+key+'.qwxrk'))))
   filter()
   if(desktop)selectLesson()
   if(window.publicLab)sync()

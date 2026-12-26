@@ -1,0 +1,108 @@
+﻿<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Physical validation | qwxrk lab</title>
+<style>/*station*/
+section,details{overflow-wrap:anywhere}h3{font-size:16px;margin:14px 0 5px}ol{padding-left:20px}li{padding:4px 0}.done{color:#50746a}.current{font-weight:bold;color:#06594f;background:#deefe8}#status{font-size:19px;color:#076a5e}#steps{columns:2}#steps li{break-inside:avoid}#results{white-space:pre-line}#tools a{padding-right:12px}
+@media(max-width:560px){#steps{columns:1}}@media print{header,#form,#tools,button,#list,#error{display:none}main{display:block}section{break-inside:avoid}}</style>
+<header><b>qwxrk lab</b><div class=row><a href="/">Thermal station</a><a href="/thermal/protocol.md" target=_blank>R1 protocol</a><a href="/instructions" target=_blank>Logger setup</a></div></header>
+<h1>Physical validation</h1>
+<p><a id=calibrationLink href="/calibration">Model calibration and holdout results ↗</a></p>
+<p>Does the six-fin specimen outperform the flat control at condition A and fall behind it at condition B?</p>
+<p id=error role=alert></p>
+<main><div>
+<section><div class=row><h2>Campaign log</h2><button id=refresh>Refresh</button></div>
+<select id=list aria-label="Campaign"></select>
+<p id=status>Checking records…</p>
+<div id=study hidden><p id=plan></p><div id=links></div><p id=results></p>
+<div class=row><button id=save>Save registration</button><button id=print>Print worksheet</button><button id=export>Private ZIP</button></div>
+<h3>Registered mount order</h3><ol id=steps></ol><small id=key></small></div></section>
+<section id=tools><h2>Before the first mount</h2>
+<p><a href="/fixture.html" target=_blank>Fixture worksheet ↗</a><a id=inventory href="/specimens.csv" download>Specimen inventory CSV</a></p>
+<ol><li>Prepare 12 flat and 12 finned R1 specimens in independent pairs. Record IDs, dimensions, mass, material lot and defects.</li>
+<li>Document the fixture and calibrate the loss correction for both conditions. Use independently justified conditions and keep the other mounting variables fixed.</li>
+<li>Check your logger using a non-study recording. Register before collecting any study data.</li></ol>
+<a href="/thermal/flat.stl">Flat STL</a><a href="/thermal/finned.stl">Finned STL</a><a href="/logger.csv">CSV header</a>
+<h3>Logger preflight</h3><p id=ports></p>
+<label>Test CSV<input type=file id=file accept=".csv,text/csv"></label>
+<label>Interval in seconds<select id=interval></select></label>
+<p><label><input type=checkbox id=manual> I confirmed equilibrium before the first interval for five-column data.</label></p>
+<button id=check>Check without saving</button><pre id=checkResult></pre></section>
+</div><div id=form>
+<details id=new open><summary>Register two conditions</summary>
+<p>The model changes sign near 0.16667. This is dimensionless. It does not specify a heater temperature or airflow setting. Use the fixture’s own controls and documented operating limits.</p>
+<label>Fixture, material, instruments and mounting method<textarea id=setup maxlength=800 rows=3></textarea></label>
+<label>Calibration dates, references, loss corrections and error bounds<textarea id=calibration maxlength=800 rows=3></textarea></label>
+<label>A · Expected positive gain, setting and rationale<textarea id=A maxlength=800 rows=2></textarea></label>
+<label>B · Expected negative gain, setting and rationale<textarea id=B maxlength=800 rows=2></textarea></label>
+<p>Give conservative absolute bounds on the five-minute means across both conditions. Include fixture losses and sensor errors.</p>
+<div class=split><label>Net power ± W<input type=number min=0 step=any id=watts></label><label>Temperature rise ± °C<input type=number min=0 step=any id=rise></label></div>
+<p><label><input type=checkbox id=ready> The calibrated fixture and independent specimens are ready. No campaign measurements have been collected.</label></p>
+<button class=primary id=create>Lock conditions and randomize</button></details>
+<section><h2>Decision rule</h2><p>Six fresh pairs per condition. Both conditions must pass quality checks. The adjusted range must stay above zero for A and below zero for B.</p>
+<p>Each range expands a 97.5% paired t interval over all extremes of the specified error bounds. This allows for testing two conditions. It assumes independent, approximately normal pair effects and reliable bounds.</p>
+<p class=muted>Results apply only to these conditions. This experiment cannot identify the model threshold or establish independent replication.</p></section>
+</div></main>
+<script>
+const $=id=>document.getElementById(id),say=(id,s)=>$(id).textContent=s
+let current
+async function call(op,data={}){
+ const r=await fetch('/station',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,id:$('list').value,...data})})
+ if(r.headers.get('Content-Type')==='application/zip')return r.blob()
+ const d=await r.json();if(d.error)throw Error(d.error);return d
+}
+function action(id,fn,event='onclick'){
+ $(id)[event]=async()=>{say('error','');$(id).disabled=true;try{await fn()}catch(e){say('error',e.message)}finally{$(id).disabled=false}}
+}
+function download(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+function link(id,text){const p=document.createElement('p'),a=document.createElement('a');a.href='/?study='+id;a.textContent=text;p.append(a);$('links').append(p)}
+async function show(){
+ const id=$('list').value
+ $('study').hidden=true
+ if(!id){say('status','Awaiting fixture and registration');return}
+ const d=await call('validation-view')
+ if(id!==$('list').value)return
+ current=d;$('study').hidden=false;$('new').open=false
+ const forecast=d.campaign.spec.forecast
+ $('inventory').href=forecast?'/holdout.csv':'/specimens.csv'
+ $('calibrationLink').href='/calibration#'+(forecast?.model.source||id)
+ say('calibrationLink',forecast?'Frozen holdout · use fresh specimen IDs · view calibration ↗':'Model calibration and holdout results ↗')
+ const f=d.campaign.spec.fields,next=d.order[d.count]
+ say('status',d.count+' / 24 mounts · '+(d.result?.verdict|| (next?'Collection pending':'Awaiting closure')))
+ say('plan',[f.setup,f.calibration,'A · '+f.A,'B · '+f.B,'± '+f.watts+' W and ± '+f.rise+' °C'].join(' | '))
+ $('links').replaceChildren()
+ if(next)link(next.id,'Next mount · '+next.condition+' · pair '+next.pair+' · '+next.part+' ↗')
+ for(const k of 'AB'){
+  if(!d.closed[k]&&d.order.slice(0,d.count).filter(x=>x.condition===k).length===12)link(d.campaign.spec.ids[k],'Review and close '+k+' ↗')
+ }
+ say('key',id)
+ const format=v=>v?v.map(x=>x.toFixed(3)+'%').join(' to '):'Unavailable'
+ say('results',!d.result?'':Object.entries(d.result.conditions).map(([k,v])=>k+' · Mean gain '+v.gain.toFixed(3)+'%\n95% interval '+format(v.interval95)+'\nAdjusted range '+format(v.envelope)).concat(d.result.issues).join('\n'))
+ $('steps').replaceChildren(...d.order.map((r,i)=>{const li=document.createElement('li');li.textContent=r.condition+' · pair '+r.pair+' · '+r.part+(i<d.count?' ✓':' ______');li.className=i<d.count?'done':i===d.count?'current':'';return li}))
+}
+async function load(id){
+ const ids=await call('validation-list')
+ $('list').replaceChildren(...ids.map(x=>new Option('Campaign '+x.slice(0,15),x)))
+ $('list').hidden=!ids.length
+ if(ids.includes(id))$('list').value=id
+ const info=await call('list')
+ say('ports',info.ports?.length?'Serial ports · '+info.ports.join(', '):'No serial port detected. CSV import available.')
+ await show()
+}
+action('create',async()=>{
+ const data=Object.fromEntries(['setup','calibration','A','B'].map(k=>[k,$(k).value]))
+ const c=await call('validation-create',{...data,watts:+$('watts').value,rise:+$('rise').value,ready:$('ready').checked})
+ $('ready').checked=false;await load(c.id)
+})
+for(const v of [1,2,5,10,15,30,60])$('interval').add(new Option(v,v))
+action('check',async()=>{
+ say('checkResult','')
+ const file=$('file').files[0];if(!file||file.size>2000000)throw Error('Choose a test CSV up to 2 MB.')
+ const d=await call('preflight',{raw:await file.text(),interval:+$('interval').value,manual:$('manual').checked})
+ say('checkResult','Five-minute window parsed. No data saved. Calibration remains unverified.\n'+d.minutes.map(([b,a,p,l],i)=>'Minute '+(i+1)+' · '+(b-a).toFixed(3)+' °C rise · '+(p-l).toFixed(3)+' W net').join('\n'))
+})
+action('refresh',()=>load($('list').value))
+action('list',show,'onchange')
+action('print',()=>window.print())
+action('save',()=>download('registration-'+current.campaign.id+'.json',new Blob([JSON.stringify({campaign:current.campaign,order:current.order},null,2)])))
+action('export',async()=>{const id=current.campaign.id;download('private-validation-'+id+'.zip',await call('validation-export',{id}))})
+load(location.hash.slice(1)).catch(e=>say('error',e.message))
+</script></html>

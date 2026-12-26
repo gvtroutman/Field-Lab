@@ -148,7 +148,7 @@ class Bench:
                                color=colors[(i + (len(parts) == 1)) % 2]))
         build = dict(id=name, title=title, variant=f'R{revision}', spec=spec, groups=groups, footnote=footnote,
                      built=datetime.now().strftime('%Y-%m-%dT%H:%M'), src=str((home / 'assembled').resolve()),
-                     source='Field Lab', changes=printed)
+                     source='qwxrk lab', changes=printed)
         if taken:
             build['after'] = f'{base}-r{revision - 1}'
         with (builds / (name + '.json')).open('x', encoding='utf-8') as f:

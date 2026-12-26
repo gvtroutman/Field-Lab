@@ -1,0 +1,51 @@
+{
+  "build": "qwxrk-thermal-r1",
+  "snapshot": "b038f53c48e2019aa590cea3cd936cdf62c5effdd64fd6091b192606a939152a",
+  "inputSHA256": "d8f9dcc58909a85e6e60697fca703ecc0a337109131ed64014aa9f5d4704db1c",
+  "parts": {
+    "flat": {
+      "heights": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "volume_mm3": 9216.0,
+      "scores": [
+        0.08,
+        0.04
+      ],
+      "sha256": "43fe9a25405a8f92bdd4a3fb96397670daa41b021e6aaea11974e77401328191"
+    },
+    "finned": {
+      "heights": [
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        1,
+        0,
+        1
+      ],
+      "volume_mm3": 13824.0,
+      "scores": [
+        0.0911827956989247,
+        0.04904761904761907
+      ],
+      "sha256": "9014ba2a775a7e4a6804f1630be4d66a85d089a4579695d9af083be186e11348"
+    }
+  }
+}

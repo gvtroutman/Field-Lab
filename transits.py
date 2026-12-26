@@ -20,7 +20,7 @@ from scipy.ndimage import median_filter
 import citizen
 
 STARS = 8            # New stars per batch
-BATCHES = 15         # Batch 0 rechecks the stars from the first survey
+BATCHES = 30         # Batch 0 rechecks the stars from the first survey
 SECTORS = 2          # Extra sectors to try for a surviving lead
 R_SUN_IN_JUPITER = 9.95
 MAST = 'https://mast.stsci.edu/api/v0/invoke'
@@ -267,19 +267,23 @@ def listing(tic, sector):
     return f'https://archive.stsci.edu/missions/tess/tid/s{sector:04}/' + '/'.join(s[j:j + 4] for j in range(0, 16, 4)) + '/'
 
 
-def targets(done):
+def targets(done, folder_limit=40):
     """Neighbors of the first survey's stars in the archive directories, then the next directories along."""
     for tic, sector in citizen.TARGETS:
         root = listing(tic, sector).rsplit('/', 3)[0] + '/'
         page = citizen.cache(citizen.ROOT / f'folders-{tic // 10**8}-{sector}.html', root).read_text()
         folders = sorted({int(v) for v in re.findall('href="([0-9]{4})/"', page)}, key=lambda v: abs(v - tic // 10000 % 10000))
-        for folder in folders[:40]:
+        for folder in folders[:folder_limit]:
             base = tic // 10**8 * 10**8 + folder * 10000
-            page = citizen.cache(citizen.ROOT / f'stars-{base // 10000}-{sector}.html', root + f'{folder:04}/').read_text()
+            cache_path = citizen.ROOT / f'stars-{base // 10000}-{sector}.html'
+            if not cache_path.exists():
+                time.sleep(.4)
+            page = citizen.cache(cache_path, root + f'{folder:04}/').read_text()
             for v in re.findall('href="([0-9]{4})/"', page):
                 if (base + int(v), sector) not in done:
                     yield base + int(v), sector
-            time.sleep(.3)
+            if folder_limit is not None:
+                time.sleep(.3)
 
 
 def batch(i):
@@ -293,7 +297,8 @@ def batch(i):
     else:
         done = {(r['tic'], r['sector']) for p in root.glob('transits-*.json') for r in json.loads(p.read_text())['rows']}
         picks = targets(done)
-        jobs = [(None, next(picks)) for _ in range(STARS)]
+        from itertools import islice
+        jobs = [(None, pick) for pick in islice(picks, STARS)]
     for path, pick in jobs:
         try:
             if pick:
