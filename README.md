@@ -1,5 +1,7 @@
 ﻿# Field Lab 0.5
 
+[Qwxrk Lab](https://lab.qwxrk.com/) is a research and development (R&D) foundation. We build open-source tools so researchers can share experiments and check each other's results.
+
 Extract the entire ZIP to a writable local folder. On Windows with 64-bit Python 3.12 installed, double-click Start.cmd. First launch downloads Python wheels into .venv. Two CPU workers start and the dashboard opens at http://127.0.0.1:8731. No subscription, account or cloud service is required. Closing the browser leaves jobs running. Use Ctrl+C in the console to stop. Restart from the same folder to resume. Keep one coordinator per data folder. Do not sync a live database.
 
 On Linux or macOS use Python 3.12 in a virtual environment, run `python -m pip install -r requirements.txt`, then `python field.py`. Run `python verify.py` to check the queue and all eight modules without touching your data. On Windows use .venv\Scripts\python.exe after setup.
