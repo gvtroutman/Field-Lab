@@ -11,10 +11,13 @@ CELL = '160m57x49y36'
 ROOT = Path(__file__).resolve().parent/'data'/'sky'
 
 
-def catalogs():
-    ROOT.mkdir(parents=True,exist_ok=True)
-    paths = [list(ROOT.glob(f'r01059_*_{CELL}_{b}_cat.parquet')) for b in BANDS]
+def catalogs(folder=None, extra=()):
+    root = ROOT if folder is None else folder
+    root.mkdir(parents=True,exist_ok=True)
+    paths = [list(root.glob(f'r01059_*_{CELL}_{b}_cat.parquet')) for b in BANDS]
     if not all(paths):
+        if folder is not None:
+            raise FileNotFoundError("Missing Roman catalog")
         from astroquery.mast import MastMissions
         mast = MastMissions(mission='roman_wfi')
         obs = mast.query_criteria(program='01059',skycell_name=CELL,limit=100)
@@ -22,13 +25,13 @@ def catalogs():
         cats = products[[str(x).endswith('_cat.parquet') for x in products['filename']]]
         if len(cats)!=4:raise ValueError('Expected four Roman catalogs')
         mast.download_products(cats,download_dir=str(ROOT),flat=True)
-        paths = [list(ROOT.glob(f'r01059_*_{CELL}_{b}_cat.parquet')) for b in BANDS]
+        paths = [list(root.glob(f'r01059_*_{CELL}_{b}_cat.parquet')) for b in BANDS]
     for (path,) in paths:
         t = pq.read_table(path)
         assert t.schema.metadata[b'roman.meta.telescope']==b'ROMAN'
         cols = ['label','ra','dec','nn_distance','is_extended','image_flags','image_flags2',
                 'warning_flags','psf_flags','psf_flux','psf_flux_err','aper04_flux','aper04_flux_err']
-        yield path.name,{k:np.array(t[k]) for k in cols}
+        yield path.name,{k:np.array(t[k]) for k in [*cols, *extra]}
 
 
 def scan():

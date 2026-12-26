@@ -1,0 +1,201 @@
+{
+  "source": "https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote300.pdf#page=75",
+  "rows": [
+    {
+      "khz": 12,
+      "rate": 1.3,
+      "tried": 56,
+      "passed": 0,
+      "best": {
+        "site": [
+          52,
+          72,
+          66.5,
+          91.5
+        ],
+        "columns": 54,
+        "spanKm": 428.00000000000006,
+        "depthKm": 3.68,
+        "receivedW": 0.4666336332637592,
+        "oneDegreeW": 0.34042779461354017,
+        "stressW": 0.009733708501381333,
+        "quarterW": 0.4577584848631082,
+        "highLossW": 0.20841730554511192,
+        "dayW": 0.06589981962370238,
+        "minLaunchFraction": 1.071504418793964
+      },
+      "checkW": 0.46663414811548265,
+      "fixedLossW": 0.6591689666439061,
+      "halfLossW": 0.5070730051928136,
+      "halfLossQuarterW": 0.4974412040740839
+    },
+    {
+      "khz": 14,
+      "rate": 1.1,
+      "tried": 56,
+      "passed": 0,
+      "best": {
+        "site": [
+          52,
+          72,
+          66.5,
+          91.5
+        ],
+        "columns": 54,
+        "spanKm": 428.00000000000006,
+        "depthKm": 3.68,
+        "receivedW": 0.6918507317238,
+        "oneDegreeW": 0.4511961944730301,
+        "stressW": 0.005322229894625491,
+        "quarterW": 0.6742011519208062,
+        "highLossW": 0.24544555794860035,
+        "dayW": 0.0776075398508738,
+        "minLaunchFraction": 0.7226992428760046
+      },
+      "checkW": 0.6918514795218393,
+      "fixedLossW": 0.7762818120152409,
+      "halfLossW": 0.7489977527625126,
+      "halfLossQuarterW": 0.7299244470997811
+    },
+    {
+      "khz": 16,
+      "rate": 1.05,
+      "tried": 56,
+      "passed": 0,
+      "best": {
+        "site": [
+          52,
+          72,
+          66.5,
+          91.5
+        ],
+        "columns": 54,
+        "spanKm": 428.00000000000006,
+        "depthKm": 3.68,
+        "receivedW": 0.8445095773633194,
+        "oneDegreeW": 0.4849827137550817,
+        "stressW": 0.0020844927433625302,
+        "quarterW": 0.8168731525495972,
+        "highLossW": 0.2828429122230194,
+        "dayW": 0.08943259378773875,
+        "minLaunchFraction": 0.5920595969569369
+      },
+      "checkW": 0.844510426941307,
+      "fixedLossW": 0.8945569697482365,
+      "halfLossW": 0.9105487086731439,
+      "halfLossQuarterW": 0.8808179229638688
+    },
+    {
+      "khz": 18,
+      "rate": 1.05,
+      "tried": 56,
+      "passed": 0,
+      "best": {
+        "site": [
+          52,
+          72,
+          66.5,
+          91.5
+        ],
+        "columns": 54,
+        "spanKm": 428.00000000000006,
+        "depthKm": 3.68,
+        "receivedW": 0.9386653736098971,
+        "oneDegreeW": 0.46830236084369925,
+        "stressW": 0.0030293229441758426,
+        "quarterW": 0.9006283095567135,
+        "highLossW": 0.3143795518799856,
+        "dayW": 0.09940493206288004,
+        "minLaunchFraction": 0.5326711883246655
+      },
+      "checkW": 0.9386662442302279,
+      "fixedLossW": 0.9942923268471473,
+      "halfLossW": 1.009467570033808,
+      "halfLossQuarterW": 0.9686745740944016
+    },
+    {
+      "khz": 20,
+      "rate": 1.1,
+      "tried": 56,
+      "passed": 0,
+      "best": {
+        "site": [
+          52,
+          72,
+          66.5,
+          91.5
+        ],
+        "columns": 54,
+        "spanKm": 428.00000000000006,
+        "depthKm": 3.68,
+        "receivedW": 0.9403007294242223,
+        "oneDegreeW": 0.4027579468098516,
+        "stressW": 0.0026236475683358886,
+        "quarterW": 0.8944606624613042,
+        "highLossW": 0.3335933303534528,
+        "dayW": 0.10548129664260988,
+        "minLaunchFraction": 0.5317447752126777
+      },
+      "checkW": 0.9403015308750676,
+      "fixedLossW": 1.055049871254732,
+      "halfLossW": 1.0083728191960677,
+      "halfLossQuarterW": 0.9593755640924297
+    },
+    {
+      "khz": 22,
+      "rate": 1.2,
+      "tried": 56,
+      "passed": 0,
+      "best": {
+        "site": [
+          52,
+          72,
+          66.5,
+          91.5
+        ],
+        "columns": 54,
+        "spanKm": 428.00000000000006,
+        "depthKm": 3.4067324772727274,
+        "receivedW": 0.8553780542795044,
+        "oneDegreeW": 0.31134842635981114,
+        "stressW": 0.0018864607582049907,
+        "quarterW": 0.8063647265881864,
+        "highLossW": 0.3405017103857734,
+        "dayW": 0.10766716127845864,
+        "minLaunchFraction": 0.5845368577069191
+      },
+      "checkW": 0.8553787274533288,
+      "fixedLossW": 1.0768855073841614,
+      "halfLossW": 0.9155091325790262,
+      "halfLossQuarterW": 0.8632508485465568
+    },
+    {
+      "khz": 24,
+      "rate": 1.4,
+      "tried": 56,
+      "passed": 0,
+      "best": {
+        "site": [
+          52,
+          72,
+          66.5,
+          91.5
+        ],
+        "columns": 54,
+        "spanKm": 428.00000000000006,
+        "depthKm": 3.1228381041666666,
+        "receivedW": 0.6892676308714305,
+        "oneDegreeW": 0.2115142931929645,
+        "stressW": 0.001372446840511466,
+        "quarterW": 0.6437634192185936,
+        "highLossW": 0.3454337510493677,
+        "dayW": 0.10922887977938985,
+        "minLaunchFraction": 0.7254076321092544
+      },
+      "checkW": 0.6892681291361106,
+      "fixedLossW": 1.092465713857335,
+      "halfLossW": 0.7361638130172952,
+      "halfLossQuarterW": 0.6877757988628038
+    }
+  ]
+}

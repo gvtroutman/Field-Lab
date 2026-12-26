@@ -1,0 +1,77 @@
+﻿<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>Evidence dashboard | qwxrk lab</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f5f1;color:#162e33;font:15px/1.5 system-ui;margin:0;--green:#086a5e;--rust:#a34122;--line:#d7dfdc}main{max-width:1320px;margin:auto;padding:0 3vw 50px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding:22px 0;border-bottom:1px solid #bacac5}header b{font-size:20px;letter-spacing:-.7px}header b:before{content:'✳';color:var(--green);margin-right:8px}small,.tag,th{font:600 11px/1.5 ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase;color:#536865}h1,h2,h3,p{margin:0}h1{font:normal clamp(34px,4vw,54px)/1.12 Georgia,serif;letter-spacing:-1.5px;margin:28px 0 9px}h2{font-size:21px;letter-spacing:-.5px}h3{font-size:16px;margin:18px 0 6px}a{color:var(--green)}.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:24px 0;background:#12363b;color:white;border-radius:10px}.stats div{padding:17px 22px;border-right:1px solid #ffffff25}.stats b{font-size:29px;display:block;font-weight:550;line-height:1.25}.stats span{font-size:13px;color:#c8e2da}section,aside,details{background:white;border:1px solid var(--line);border-radius:10px;padding:19px;min-width:0}article{display:grid;grid-template-columns:1.23fr 1fr;gap:16px;align-items:start}button,select{font:inherit;color:inherit;background:white;cursor:pointer;border:1px solid #abbbb7;padding:6px 10px;border-radius:6px}button:focus-visible,select:focus-visible{outline:3px solid #2a918c}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{padding:9px 5px;text-align:right;border-bottom:1px solid #e4e9e6;white-space:nowrap}th:first-child,td:first-child{text-align:left}.scroll{overflow:auto}#grid{margin:12px 0}#grid button{font-weight:600;background:none;border:none;padding:2px 0}#grid tbody tr{cursor:pointer}#grid tbody tr:is(:hover,.active){background:#e5f3ef;color:#07594f}.active td:first-child{box-shadow:inset 3px 0 var(--green);padding-left:10px}.track{display:flex;gap:3px;justify-content:end}.track i{height:14px;width:10px;border-radius:2px;background:#e1e6e4}.track .ok{background:var(--green)}.track .bad{background:repeating-linear-gradient(135deg,#b75231 0px 3px,#ffe4d5 3px 5px)}.good{color:var(--green)}.warning{color:var(--rust)}.muted,li{color:#506260;font-size:13px}.next{border-left:3px solid #b96532;background:#fff5e9;padding:10px 14px;margin-top:14px;font-size:14px}.next b{display:block}aside h2{font:normal 29px Georgia,serif}.badge{border-radius:6px;background:#e1f1ea;color:var(--green);padding:5px 9px;font-weight:650}details{margin:15px 0}aside details{padding:10px 12px}summary{cursor:pointer;font-weight:600}ol,ul{padding-left:20px;margin:8px 0}li{margin:4px 0}#plot svg{display:block;width:100%;max-height:205px}code{font-size:12px;overflow-wrap:anywhere}#history{max-height:390px}#detail p,details p{margin-top:7px}#grid td:last-child{font-weight:600}.stats b,td{font-variant-numeric:tabular-nums}#detail{overflow-wrap:anywhere}
+@media(max-width:960px){article{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.stats div{padding:12px}section,aside,details{padding:12px}}@media(max-width:530px){#grid .track{display:none}#grid th,#grid td{padding:7px 3px;font-size:12px}#grid th{font-size:10px}#grid td:nth-child(3),#grid th:nth-child(3){display:none}.stats span{font-size:12px}}
+</style>
+<main><header><b>qwxrk lab</b><small id="stamp"></small><a href="report.html">Research report ↗</a></header>
+<h1>Scientific maturity</h1><p>Choose a module to inspect its evidence, prediction errors and next experiment.</p>
+<div class="stats" id="stats"></div>
+<details id="director"><summary>Autonomous research director · Review priorities, budget and follow-ups</summary>__DIRECTOR__</details>
+<details id="cross-lab"><summary>Cross-disciplinary discovery · Compare transferred design rules</summary>__CROSS_LAB__</details>
+<details id="integrity"><summary>Scientific integrity audit · Review discrepancies and limitations</summary>__AUDIT__</details>
+<details id="falsification"><summary>Falsification search · Inspect counterexamples and tested limits</summary>__FALSIFICATION__</details>
+<article><section><div class="row"><h2>Module evidence</h2><select id="filter" aria-label="Filter modules"><option value="all">All modules</option><option value="simulation">Fresh simulations</option><option value="retrospective">Archived holdouts</option><option value="review">Original checks flagged</option><option value="behind">Behind baseline</option></select></div>
+<div class="scroll"><table id="grid"><thead><tr><th>Module</th><th>Level</th><th>Evidence 1–10</th><th>Test</th><th>Skill</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="muted">Solid blocks mark documented levels. Stripes mark missing or failed checks. Gray means unassessed. The level stops at the first gap.</p>
+<h3>Reading the scores</h3><p class="muted">Skill is the reduction in mean absolute error relative to predicting the training median. Negative values favor the median. “Fresh” uses simulated outcomes. “Archive” uses previously collected groups.</p>
+</section><aside id="detail" aria-live="polite"></aside></article>
+__ADVANCED__
+<section style="margin-top:16px" id="recovery"><h2>Known-answer challenges</h2></section>
+<details open><summary>Challenge history</summary><p class="muted">One record per module and input version. Replaying a record earns no additional credit.</p><div id="history" class="scroll"></div><button id="download">Download score history</button></details>
+<details><summary>Design and limits</summary><p>For the six simulations, the lab draws 192 training designs and 128 different test designs. It commits predictions and selections to the local database before a second implementation scores the test designs. Inputs can overlap older research runs. The split isolates this model fit only.</p>
+<p>Other modules train on the first four fifths of nonempty archived groups, rounded down. The remaining groups are retrospective tests. Repeated subjects, shared observations and model selection can weaken independence. No archive test counts as a new observation.</p>
+<p>Search methods select two designs from each pool of eight before scores are revealed. The comparison holds the number of selections fixed. Training costs and runtime are excluded. Faults are synthetic changes to expected outputs. An original flagged case requires investigation and may reflect different measurement methods.</p>
+<p>These are diagnostic scores. They do not establish physical validity, external replication, expert review or predictive accuracy in the field. Reviews of pilot records and outside submissions remain separate.</p></details></main>
+<script id="data" type="application/json">__EVIDENCE__</script>
+<script>
+const data=JSON.parse(document.getElementById('data').textContent), names=Object.keys(data.modules).sort(), $=id=>document.getElementById(id)
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const num=x=>Number(x.toPrecision(4)).toString(),skill=r=>r.metrics?.median.mae>0?100*(1-r.metrics.model.mae/r.metrics.median.mae):null
+const pct=x=>x===null?'—':(x>0?'+':'')+x.toFixed(1)+'%'
+const mode=m=>({simulation:'Fresh',retrospective:'Archive',insufficient:'Too few'})[m]
+let selected=names.find(k=>data.modules[k].result.faults.cleanFlagged)||names[0]
+const {shape,tess}=data.recovery
+if(!shape&&!tess)$('recovery').hidden=true
+if(shape){
+ const [a,b,c]=shape.plan.coefficients
+ $('recovery').insertAdjacentHTML('beforeend','<h3>Geometry · '+shape.result.exact+' / 32 exact surface counts</h3><p>Fitted on 48 small voxel grids, then tested on larger grids. Estimated exposed faces = '+a+' + '+b+' × occupied cells + ('+c+') × shared faces.</p><p class="muted">'+(shape.result.recovered?'Recovered the expected integer coefficients.':'The coefficients differ from the known identity.')+' This is a test of rule recovery, not a proof.</p>')
+}
+if(tess){
+ const r=tess.result
+ $('recovery').insertAdjacentHTML('beforeend','<h3>TESS · '+r.rows.filter(x=>x.matched).length+' / '+r.rows.length+' archived periods within 1%</h3><p class="muted">Retrospective comparison to the closest catalog period on each selected target in the 0.8–9 day search range. '+r.unscored+' targets lacked eligible labels. A period match does not confirm a planet.</p><div class="scroll"><table><tr><th>Nearest object</th><th>Estimate (days)</th><th>Catalog (days)</th><th>Error</th></tr>'+r.rows.map(x=>'<tr><td>'+esc(x.object)+'</td><td>'+x.predicted.toFixed(5)+'</td><td>'+x.catalog.toFixed(5)+'</td><td>'+(100*x.relativeError).toFixed(3)+'%</td></tr>').join('')+'</table></div>')
+}
+const all=Object.values(data.modules),total=f=>all.reduce((a,m)=>a+f(m),0)
+$('stamp').textContent=data.created.slice(0,10)+' / '+data.snapshot.slice(0,12)
+$('stats').innerHTML=[[all.length,'Modules assessed'],[total(m=>m.mode==='simulation'?m.result.n:0),'Fresh predictions'],[total(m=>m.result.faults.detected)+' / '+total(m=>m.cases),'Injected faults caught'],[total(m=>m.result.faults.cleanFlagged),'Original cases flagged']].map(([n,t])=>'<div><b>'+n+'</b><span>'+t+'</span></div>').join('')
+function render(){
+ const f=$('filter').value
+ const keys=names.filter(k=>{const m=data.modules[k];return f==='all'||m.mode===f||f==='review'&&m.result.faults.cleanFlagged||f==='behind'&&skill(m.result)<0})
+ if(!keys.includes(selected))selected=keys[0]
+ $('rows').innerHTML=keys.map(k=>{
+ const m=data.modules[k],v=skill(m.result)
+ return '<tr data-name="'+esc(k)+'" class="'+(k===selected?'active':'')+'"><td><button aria-pressed="'+(k===selected)+'">'+esc(m.title)+'</button></td><td>'+m.level+'/10</td><td><div class="track">'+Object.entries(m.evidence).map(([l,x])=>'<i title="'+esc(l)+'" class="'+(x===true?'ok':x===false?'bad':'')+'"></i>').join('')+'</div></td><td>'+mode(m.mode)+'</td><td class="'+(v<0?'warning':'good')+'">'+pct(v)+'</td></tr>'}).join('')
+ if(!selected){$('detail').textContent='No matching modules.';return}
+ const m=data.modules[selected],r=m.result,s=r.search,q=r.faults
+ $('detail').innerHTML='<div class="row"><h2>'+esc(m.title)+'</h2><span class="badge">'+m.level+' / 10</span></div><p class="muted">'+esc(m.id)+'</p><div class="next"><b>'+esc(m.blocker)+'</b>'+esc(m.action)+'</div>'+
+ '<details><summary>All ten levels and limitations</summary><ol>'+Object.entries(m.evidence).map(([l,v])=>'<li>'+esc(l)+' · '+(v===true?'documented':v===false?'missing or failed':'unassessed')+'</li>').join('')+'</ol><ul>'+m.limits.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul></details>'+
+ '<p class="muted">'+esc(m.checks)+' · Lean '+esc(m.proof)+' · '+esc(m.novelty)+'</p>'+
+ '<h3>Fault detection</h3><p>'+q.detected+' of '+m.cases+' injected faults caught · '+q.cleanFlagged+' originals flagged · '+q.errors+' errors</p>'+
+ (m.flagged.length?'<p class="warning">'+m.flagged.map(esc).join(' · ')+'</p>':'')+
+ (r.metrics?'<h3>'+esc(m.target)+'</h3><p class="muted">'+m.training+' training rows · '+r.n+' test rows · '+mode(m.mode)+'</p><div id="plot"></div><table><tr><th>Predictor</th><th>MAE</th><th>RMSE</th><th>Bias</th></tr>'+[['model','Quadratic'],['linear','Linear'],['median','Median']].map(([k,t])=>'<tr><td>'+t+'</td>'+['mae','rmse','bias'].map(a=>'<td>'+num(r.metrics[k][a])+'</td>').join('')+'</tr>').join('')+'</table>':'<p>More independent groups are needed.</p>')+
+ (s?'<h3>Equal-budget search</h3><p>'+s.wins+' wins · '+s.ties+' ties · '+s.losses+' losses against random selection</p><p class="muted">Mean best score per pool · quadratic '+num(s.meanBest.model)+' / linear '+num(s.meanBest.linear)+' / random '+num(s.meanBest.random)+'</p>':'')+
+ '<details><summary>Forecast record</summary><p class="muted">Locked '+esc(m.locked)+'<br>Scored '+esc(m.scored)+'</p><code>'+esc(m.commitment)+'</code></details>'
+ if(r.metrics)plot(m.predicted,r.actual)
+}
+function plot(p,y){
+ const min=Math.min(...p,...y),max=Math.max(...p,...y),scale=x=>(x-min)/(max-min||1)
+ $('plot').innerHTML='<svg viewBox="0 0 360 190" role="img" aria-label="Predicted against observed scores, diagonal shows perfect agreement"><path d="M55 12V150H340" fill="none" stroke="#a6b9b4"/><path d="M55 150L340 12" stroke="#9b6a40" stroke-dasharray="4 4"/>'+p.map((v,i)=>'<circle cx="'+(55+285*scale(v))+'" cy="'+(150-138*scale(y[i]))+'" r="3.3" fill="#05776c" opacity=".55"><title>Prediction '+num(v)+' / observed '+num(y[i])+'</title></circle>').join('')+'<g font-size="11" fill="#435b59"><text x="55" y="166">'+num(min)+'</text><text x="340" y="166" text-anchor="end">'+num(max)+'</text><text x="175" y="182">Predicted</text><text transform="translate(18 110) rotate(-90)">Observed</text></g></svg>'
+}
+$('filter').onchange=render
+$('rows').onclick=e=>{const tr=e.target.closest('tr');if(!tr)return;selected=tr.dataset.name;render();$('rows').querySelector('.active button').focus({preventScroll:true});if(innerWidth<960)$('detail').scrollIntoView()}
+$('history').innerHTML='<table><tr><th>Module</th><th>Locked UTC</th><th>Test</th><th>Rows</th><th>MAE</th><th>Skill</th><th>Faults missed</th><th>Flags</th></tr>'+data.history.map(r=>'<tr><td>'+esc(r.module)+'</td><td>'+esc(r.locked.slice(0,19).replace('T',' '))+'</td><td>'+mode(r.mode)+'</td><td>'+(r.n||0)+'</td><td>'+(r.metrics?num(r.metrics.model.mae):'—')+'</td><td>'+pct(skill(r))+'</td><td>'+r.faults.missed+'</td><td>'+r.faults.cleanFlagged+'</td></tr>').join('')+'</table>'
+$('download').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data.history,null,2)],{type:'application/json'}));a.download='qwxrk-scores.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+render()
+</script></html>

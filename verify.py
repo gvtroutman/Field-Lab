@@ -9,6 +9,10 @@ with tempfile.TemporaryDirectory() as folder:
         assert a['name']=='shape' and b['name']=='color'
         f.db.execute('UPDATE jobs SET until=0 WHERE name="shape"')
         pending=[f.claim('D') for _ in f.m.experiments.MODULES]
+        voxel=f.claim('V')
+        assert voxel['name']=='conjecture'
+        assert [f.claim('M')['name'] for _ in f.open_math.NAMES]==list(f.open_math.NAMES)
+        f.db.execute("UPDATE settings SET enabled=0 WHERE name IN ('cavities','no3','heilbronn')")
         c=f.claim('C')
         assert c['id']==a['id'] and c['lease']!=a['lease']
         assert not f.finish(a)

@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Replication · qwxrk lab</title>
+<style>
+/*STYLE*/
+a{color:var(--violet)}
+#message{color:var(--amber);overflow-wrap:anywhere}
+#method,.note{white-space:pre-wrap;overflow-wrap:anywhere}
+#roster article{padding:16px 0;border-top:1px solid var(--edge);overflow-wrap:anywhere}
+#roster button{padding:6px 10px}
+#roster input{font:13px monospace}
+#roster .tag{margin-left:auto}
+#status{margin:12px 0}
+#resultTitle{margin:22px 0 8px}
+#panel .scroll{max-height:none}
+@media print{#controls,#message,#actions{display:none}}
+</style>
+<header><b>qwxrk lab &nbsp; / &nbsp; Replication</b><a href="/trials.html" target="_blank" rel="noopener">Design a field trial ↗</a></header>
+<h1>Replication rounds</h1>
+<p><a href="http://127.0.0.1:8747/reviews" target="_blank" rel="noopener">Independent scientific review ↗</a></p>
+<p>Freeze a protocol, invite separate teams and compare their findings. Measurements stay hidden in this workspace until you close the round.</p>
+<main>
+<section id="controls">
+<h2>Coordinator</h2>
+<label>Saved rounds<select id="rounds"><option value="">Choose a round</option></select></label>
+<button id="refresh">Refresh submissions</button>
+<details open id="newRound"><summary>Start a round</summary>
+<p>In Field trials, choose Save protocol. Load that file here to lock the same test for every team.</p>
+<label>Protocol JSON<input type="file" id="protocolFile" accept=".json"></label>
+<p id="preview"></p>
+<label>Team names, one per line<textarea rows="4" id="teams" placeholder="North lab&#10;Valley lab"></textarea></label>
+<button class="primary" id="create">Lock protocol &amp; invite</button>
+<h3>Thermal replication</h3>
+<p>Use the team names above with the fixed R1 protocol. Each team gets a private offline kit and tests six fresh print pairs. No invitations are sent automatically.</p>
+<button id="thermalCreate">Start thermal round</button>
+</details>
+<details id="routes"><summary>Remote invitations</summary>
+<p>Local links work on this computer. For remote links, enter the HTTPS origin configured on your submission relay. Keep the dashboard private. Offline teams can use invitation files without a relay.</p>
+<label>Relay origin<input id="origin" placeholder="https://trials.example.org"></label>
+<button id="apply">Update links</button>
+</details>
+<details id="replay"><summary>Replay a closed round</summary>
+<p>Recompute a shared archive locally. Files can be edited. Verify the source with the teams.</p>
+<input type="file" id="archive" aria-label="Round archive" accept=".json">
+</details>
+</section>
+<section id="panel">
+<div id="message" role="status">Start a round or select a saved one.</div>
+<div id="content" hidden>
+<div class="bar"><span class="tag" id="phase"></span><small id="progress"></small></div>
+<h2 id="resultTitle"></h2>
+<p id="target"></p><p id="method"></p>
+<small id="dates"></small>
+<div id="actions">
+<h3>Private invitations</h3>
+<p id="routeInfo"></p>
+<p id="genericHelp">Send each link or invitation file only to its team. For offline work, send the private HTML kit. Teams open it in a browser and return a contribution file privately. The JSON invitation also works with Open study in Field trials.</p>
+<button id="import">Import contribution</button><input type="file" id="contribution" hidden accept=".json">
+</div>
+<div id="results" hidden>
+<div id="thermalResults" hidden>
+<h3>Thermal replication</h3>
+<p>Each team has six pairs. The 95% t intervals describe variation between pairs. Independence and permissions are self-reported.</p>
+<p id="thermalSummary"></p>
+<button id="release">Prepare publication ZIP</button>
+<p>Requires permission from every contributing team. The draft includes coded numeric readings and omits names, notes and invitation credentials. Review before sharing.</p>
+</div>
+<div id="standardResults">
+<h3>Independent results</h3>
+<p id="agreement"></p>
+<div class="scroll"><table><thead><tr><th>Team</th><th>Pairs</th><th>Median gain</th><th>95% interval</th><th>Outcome</th></tr></thead><tbody id="summary"></tbody></table></div>
+<p id="overlap" style="color:var(--amber)"></p><p id="balance"></p>
+<p>Each row uses the same paired analysis. Intervals are per team. Independence is self-reported. Check procedures and missing teams before drawing conclusions.</p>
+</div>
+<div class="bar"><button id="exportRound">Save round with raw data</button><a id="downloadReviewer" href="/replication" download="review-round.html">Save offline reviewer</a><button id="printRound">Print / PDF</button></div>
+<p>Share only with permission. The archive includes team names, timestamps, notes and all observation IDs.</p>
+</div>
+<h3>Team record</h3>
+<div id="roster"></div>
+<button id="closeRound" class="primary">Close &amp; reveal results</button>
+</div>
+</section>
+</main>
+<script>
+/*ANALYSIS*/
+const el=id=>document.getElementById(id)
+const say=(id,text)=>el(id).textContent=text
+const message=text=>say('message',text)
+const fmt=x=>Number(x.toPrecision(12)).toString()
+let selected, protocol, origin=location.origin, replay=false
+// Opt in from the local coordinator without changing other installations.
+if (location.protocol!=='file:') {
+  const key='field-trials-origin'
+  try {
+    if (location.hash==='#qwxrk') localStorage.setItem(key,'https://trials.qwxrk.com')
+    const saved=localStorage.getItem(key)
+    if (saved && saved.startsWith('https://') && new URL(saved).origin===saved) {
+      origin=saved
+      el('origin').value=saved
+    }
+  } catch { /* Private browsing may disable storage. */ }
+}
+async function call(op,body={}) {
+  const response=await fetch('/replicate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,op})})
+  const reply=await response.json()
+  if (!reply.ok) throw Error(reply.error)
+  return reply.result
+}
+function action(id,fn) {
+  el(id).onclick=async()=>{
+    el(id).disabled=true
+    try {await fn()} catch(e) {message(e.message)}
+    finally {el(id).disabled=false}
+  }
+}
+function file(id,fn,limit=4000000) {
+  el(id).onchange=async()=>{
+    const input=el(id), f=input.files[0]
+    input.value=''
+    if (!f) return
+    try {
+      if(f.size>limit) throw Error('File exceeds the size limit.')
+      await fn(JSON.parse(await f.text()))
+    } catch(e) {message(e.message)}
+  }
+}
+function download(name,data) {
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}))
+  a.download=name
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
+function child(parent,tag,text,cls) {
+  const e=document.createElement(tag)
+  if (text!==undefined) e.textContent=text
+  if (cls) e.className=cls
+  parent.append(e)
+  return e
+}
+function evaluateTeam(plan,t) {
+  if (!Array.isArray(t.rows) || !t.rows.length || t.rows.length>5000 ||
+      t.independent!==true || typeof t.note!=='string') throw Error('Invalid team record.')
+  const seen=new Set()
+  const rows=t.rows.map(([site,pair,baseline,trial])=>{
+    const key=JSON.stringify([site,pair])
+    if (seen.has(key) || ![site,pair].every(x=>typeof x==='string' && x.trim() && x.length<=100) ||
+        ![baseline,trial].every(x=>Number.isFinite(x) && Math.abs(x)<=1e100)) throw Error('Invalid or duplicate pair.')
+    seen.add(key)
+    return {site,pair,baseline,trial}
+  })
+  return analyzeRows(plan,rows)
+}
+function review(r) {
+  validatePlan(r.plan)
+  if (r.format!=='field-round/1' || !r.closed || !Array.isArray(r.teams) || r.teams.length>20 ||
+      r.teams.some(t=>typeof t.team!=='string' || !t.team.trim() || 'token' in t) ||
+      new Set(r.teams.map(t=>t.team.toLowerCase())).size!==r.teams.length)
+    throw Error('Choose a closed round archive with distinct teams.')
+  const reports=r.teams.filter(t=>t.submitted).map(t=>({team:t.team,...evaluateTeam(r.plan,t)}))
+  if (reports.length<2) throw Error('At least two teams are required.')
+  return reports
+}
+function summarizeRound(reports,r) {
+  const body=el('summary')
+  body.replaceChildren()
+  let above=0, below=0
+  for (const {team,all,verdict} of reports) {
+    if (all.ci?.[0]>r.plan.goal) above++
+    if (all.ci?.[1]<r.plan.goal) below++
+    const tr=document.createElement('tr')
+    for (const value of [team,all.n,fmt(all.median),all.ci?all.ci.map(fmt).join(' to '):'Unbounded',verdict])
+      tr.insertCell().textContent=value
+    body.append(tr)
+  }
+  say('agreement',above+' cleared the target · '+below+' fell short · '+(reports.length-above-below)+' inconclusive · '+(r.teams.length-reports.length)+' missing')
+  // Compare full multisets, ignoring row order and locally assigned site/pair IDs.
+  const fingerprints=new Map()
+  for (const report of reports) {
+    const key=JSON.stringify(report.rows.map(r=>JSON.stringify([r.baseline,r.trial])).sort())
+    if (!fingerprints.has(key)) fingerprints.set(key,[])
+    fingerprints.get(key).push(report.team)
+  }
+  const matches=[...fingerprints.values()].filter(names=>names.length>1)
+  say('overlap',matches.length?'Identical measurement sets: '+matches.map(names=>names.join(' and ')).join(' / ')+
+    '. Check for shared data before treating these teams as independent. All submissions remain visible.':'')
+  const typical=summarize(reports.map(t=>t.all.median)).median
+  say('balance','Median of team medians: '+fmt(typical)+' '+r.plan.unit+'. Each team counts once, regardless of sample size.')
+}
+function show(r,offline=false) {
+  const thermal=r.format==='thermal-round/1'
+  if(thermal && offline)throw Error('Use the publication ZIP and python thermal_exchange.py replay for thermal rounds.')
+  const reports=r.closed&&!thermal?review(r):null
+  selected=r
+  replay=offline
+  message('')
+  el('content').hidden=false
+  if (el('newRound')) el('newRound').open=false
+  if (el('rounds')) el('rounds').value=offline?'':r.id
+  say('phase',offline?'Archive replay':r.closed?'Closed':'Collecting')
+  const received=r.teams.filter(t=>t.submitted)
+  say('progress',received.length+' / '+r.teams.length+' received')
+  say('resultTitle',r.plan.question)
+  say('target','Minimum gain '+r.plan.goal+' '+r.plan.unit+' · '+r.plan.direction+' is better')
+  say('method',r.plan.method)
+  say('dates','Round '+r.id+' · Opened '+r.created+(r.closed?' · Closed '+r.closed:''))
+  el('actions').hidden=!!r.closed
+  el('closeRound').hidden=!!r.closed || received.length<2
+  el('results').hidden=!r.closed
+  el('thermalResults').hidden=!thermal
+  el('standardResults').hidden=thermal
+  el('downloadReviewer').hidden=thermal||location.protocol==='file:'
+  el('genericHelp').hidden=thermal
+  if(el('routes'))el('routes').hidden=thermal
+  if(thermal){
+    const allowed=received.filter(t=>t.consent).length
+    say('thermalSummary',allowed+' of '+received.length+' contributors permit numeric release. '+(r.teams.length-received.length)+' missing teams.')
+    el('release').hidden=!r.closed||allowed!==received.length
+  }
+  if (reports) summarizeRound(reports,r)
+  say('routeInfo',origin===location.origin?'Links are local to this device. Configure Remote invitations for other devices.':'Sending to '+origin)
+  if(thermal)say('routeInfo','Use only the private thermal ZIP for each named team. Import their contribution.json here. The kit includes print files and a local measurement app.')
+  el('roster').replaceChildren()
+  for (const t of r.teams) {
+    const article=child(el('roster'),'article')
+    const row=child(article,'div',undefined,'bar')
+    child(row,'strong',t.team)
+    child(row,'span',t.submitted?'Received':r.closed?'Missing':'Awaiting data','tag')
+    if (t.submitted) child(article,'small',t.submitted)
+    if (thermal && t.token) {
+      child(article,'button','Download private thermal kit').onclick=()=>zip('thermal-kit',r.id,t.team,r.teams.indexOf(t)+1).catch(e=>message(e.message))
+    } else if (t.token) {
+      const input=child(article,'input')
+      input.readOnly=true
+      input.setAttribute('aria-label','Private link for '+t.team)
+      input.value=origin+'/trials.html#join='+t.token
+      const buttons=child(article,'div',undefined,'bar')
+      child(buttons,'button','Copy link').onclick=async e=>{
+        const button=e.currentTarget
+        try {await navigator.clipboard.writeText(input.value); button.textContent='Copied'}
+        catch {input.select();message('Copy the selected invitation link.')}
+      }
+      const invite={format:'field-invite/1',plan:r.plan,id:r.id,team:t.team,token:t.token}
+      child(buttons,'button','Offline kit').onclick=async()=>{
+        try {
+          const response=await fetch('/trials.html')
+          if (!response.ok) throw Error('Could not load Field trials.')
+          const template=await response.text()
+          const marker='const bundledInvite=null'
+          if (!template.includes(marker)) throw Error('Update Field trials before creating a kit.')
+          // Encode all untrusted text so it cannot end the script element.
+          const code="const bundledInvite=JSON.parse(decodeURIComponent('"+
+            encodeURIComponent(JSON.stringify(invite)).replaceAll("'",'%27')+"'))"
+          const kit=template.replace(marker,code).replace("connect-src 'self';","connect-src 'none';")
+          const link=document.createElement('a')
+          link.href=URL.createObjectURL(new Blob([kit],{type:'text/html'}))
+          link.download='field-kit-'+(r.teams.indexOf(t)+1)+'.html'
+          link.click()
+          setTimeout(()=>URL.revokeObjectURL(link.href),10000)
+        } catch(e) {message(e.message)}
+      }
+      child(buttons,'button','Invitation file').onclick=()=>download('invitation.json',invite)
+    }
+    if (thermal && r.closed && t.submitted) {
+      const v=t.record.result
+      child(article,'p',v.verdict+' · Mean '+fmt(v.meanPct)+'% · 95% interval '+v.interval95.map(fmt).join(' to ')+'% · Prediction error '+fmt(v.errorPoints)+' percentage points')
+      child(article,'p',[...v.issues,t.record.plan.notes,t.record.log,t.consent?'Numeric release allowed':'Private only'].join('\n'),'note')
+    } else if (r.closed && t.submitted) {
+      child(article,'p',t.note,'note')
+      const details=child(article,'details')
+      child(details,'summary','Inspect measurements')
+      details.ontoggle=()=>{
+        if (!details.open || details.children.length>1) return
+        const table=child(child(details,'div',undefined,'scroll'),'table')
+        for (const values of [['Site','Pair','Baseline','Trial'],...t.rows]) {
+          const tr=table.insertRow()
+          for (const v of values) tr.insertCell().textContent=v
+        }
+      }
+    }
+  }
+}
+async function list() {
+  const rounds=await call('list')
+  el('rounds').replaceChildren(new Option('Choose a round',''))
+  for (const r of rounds) el('rounds').add(new Option((r.closed?'Closed':'Open')+' · '+r.created+' · '+r.question,r.id))
+}
+async function refresh() {
+  const id=el('rounds').value
+  if (!id) {await list();return}
+  const r=await call('view',{id})
+  if (el('rounds').value===id) show(r)
+}
+el('rounds').onchange=()=>{
+  el('content').hidden=true
+  selected=null
+  refresh().catch(e=>message(e.message))
+}
+async function zip(op,id,team,index){
+  const bytes=Uint8Array.from(atob(await call(op,{id,team})),c=>c.charCodeAt(0))
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}))
+  link.download=(team?'private-thermal-'+index:'publication-draft')+'-'+id+'.zip'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),10000)
+}
+action('release',()=>zip('release',selected.id))
+action('thermalCreate',async()=>{
+  const teams=el('teams').value.split('\n').map(x=>x.trim()).filter(Boolean)
+  const r=await call('thermal-create',{teams})
+  await list()
+  show(r)
+})
+action('refresh',refresh)
+el('protocolFile').addEventListener('change',()=>{
+  protocol=null
+  say('preview','')
+})
+file('protocolFile',s=>{
+  if(s.format!=='field-protocol/1') throw Error('Choose a Field trials protocol.')
+  validatePlan(s.plan)
+  protocol=s.plan
+  say('preview',protocol.question+' · '+protocol.goal+' '+protocol.unit+' · '+protocol.direction+' is better · '+protocol.method)
+})
+action('create',async()=>{
+  if(!protocol) throw Error('Load a protocol first.')
+  const teams=el('teams').value.split('\n').map(x=>x.trim()).filter(Boolean)
+  const r=await call('create',{plan:protocol,teams})
+  await list()
+  show(r)
+})
+action('apply',()=>{
+  const value=el('origin').value.trim()
+  if(value && (!value.startsWith('https://') || new URL(value).origin!==value))
+    throw Error('Enter an HTTPS origin without a path or trailing slash.')
+  origin=value||location.origin
+  try { localStorage.setItem('field-trials-origin',value) } catch {}
+  if(selected) show(selected,replay)
+})
+action('import',()=>el('contribution').click())
+file('contribution',async s=>{
+  const format=selected?.format==='thermal-round/1'?'thermal-return/1':'field-contribution/1'
+  if(s.format!==format || s.id!==selected?.id || replay) throw Error('Select the matching open round.')
+  if (!confirm('Record the one submission for '+s.team+'?')) return
+  await call('submit',s)
+  await refresh()
+})
+action('closeRound',async()=>{
+  const r=selected
+  const received=r.teams.filter(t=>t.submitted).map(t=>t.team)
+  if(confirm('Permanently close with '+received.length+' of '+r.teams.length+' submissions? Remaining invitations will expire.'))
+    show(await call('close',{id:r.id,received}))
+})
+action('exportRound',()=>download('round-'+selected.id+'.json',selected))
+action('printRound',()=>window.print())
+file('archive',r=>{
+  if(!r.closed) throw Error('Choose a closed round.')
+  show(r,true)
+},80000000)
+if (location.protocol==='file:') {
+  const replayPanel=el('replay')
+  replayPanel.open=true
+  el('controls').replaceChildren(replayPanel)
+  document.querySelector('header a').hidden=true
+  document.querySelector('h1 + p').textContent='Recompute each team’s results from its raw pairs. This review runs entirely on your device.'
+  el('downloadReviewer').hidden=true
+  message('Open a closed round JSON file to start.')
+} else list().then(async()=>{
+  const id=location.hash.slice(1)
+  if(id){el('rounds').value=id;await refresh()}
+}).catch(e=>message(e.message))
+</script>
+</html>

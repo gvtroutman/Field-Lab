@@ -372,7 +372,58 @@ def gp_population(seed):
         rng.shuffle(pool)
     return all_shapes
 
+# Separate replay namespace. Never reinterpret a ticket from the original search.
+V2_SEED = 20789000000000
+V2_LIMIT = V2_SEED + 10**9
+FAMILIES = ('Twisted cage', 'Woven rails', 'Interlocking hoops', 'Warped sheets')
+
+
+def search_parameters(seed, i):
+    import random
+    rng = random.Random(seed*4096+i)
+    family = i % 4
+    if family == 3:
+        s = alien_fresh(rng, polar=rng.random() < .3)
+        return s + [rng.sample(range(25), 2)]
+    return [8, family, rng.randint(3, 8), rng.uniform(.11, .185),
+            rng.uniform(.46, .74), rng.uniform(.28, .55), rng.uniform(-1.6, 1.6),
+            rng.uniform(-np.pi, np.pi), rng.uniform(.04, .17)]
+
+
+def structure_field(x, y, z, s):
+    _, family, count, radius, major, height, twist, phase, amp = s
+    def join(a, b):
+        return .5*(a+b-np.sqrt((a-b)**2+.00009))
+    if family == 0:
+        # Two continuous rims joined by helically slanted struts.
+        angle = np.arctan2(y,x) - twist*z
+        r = np.hypot(x,y)
+        radial = r - major - amp*np.cos(3*angle+phase)
+        cap = np.abs(z)-height
+        web = 2*major/count*np.sin(count*angle/2)
+        return radial**2 + join(cap**2, web**2+np.maximum(cap,0)**2) - radius**2
+    if family == 1:
+        # Two undulating rails, with transverse bridges in a twisted frame.
+        t = twist*x
+        u = y*np.cos(t)+z*np.sin(t)
+        v = z*np.cos(t)-y*np.sin(t)-amp*np.sin(4*x+phase)
+        length = major+.15
+        span = height+.07*np.sin(3*x+phase)
+        rails = (np.abs(u)-span)**2 + np.maximum(np.abs(x)-length,0)**2
+        spacing = 2*length/(count-1)
+        dx = x-np.clip(np.rint(x/spacing+(count-1)/2),0,count-1)*spacing+length
+        bridges = dx**2+np.maximum(abs(u)-span,0)**2
+        return v**2+join(rails,bridges)-radius**2
+    # Three mutually perpendicular rings, with independently rippled radii.
+    def hoop(a,b,c,i):
+        theta = np.arctan2(b,a)
+        return (np.hypot(a,b)-major-amp*np.sin(count*theta+phase+i))**2 + (c-.18*twist*np.cos(2*theta+i))**2
+    return join(join(hoop(x,y,z,0),hoop(y,z,x,1)),hoop(z,x,y,2))-radius**2
+
+
 def parameters(seed,i):
+    if V2_SEED <= seed < V2_LIMIT and 0 <= i < 48:
+        return search_parameters(seed,i)
     # Reserved seed band leaves every older ticket reproducible.
     if 20975000000000<=seed<20978000000000 and i<12:
         import random
@@ -386,6 +437,7 @@ def parameters(seed,i):
     rng=np.random.default_rng([seed,i,179])
     return [int(rng.integers(4)),int(rng.integers(3,9)),int(rng.integers(1,4)),*rng.uniform(0,1,9).round(6).tolist()]
 def field(x,y,z,s):
+    if s[0]==8:return structure_field(x,y,z,s)
     if s[0]==7:
         _,phase,n,kind,a,b,c,d,twist,skew,amp=s
         if kind==0:

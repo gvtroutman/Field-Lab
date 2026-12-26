@@ -1,0 +1,93 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Knowledge base | qwxrk lab</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f6f2;color:#183b38;font:15px/1.5 system-ui;margin:24px auto;padding:0 4% 40px;max-width:1150px}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding-bottom:16px;border-bottom:1px solid #becfc7}a{color:#076b5a}
+h1{font:normal clamp(32px,5vw,48px) Georgia;margin:25px 0 5px}p{margin:6px 0 12px}
+section,details{border:1px solid #cfddd6;background:white;padding:18px;border-radius:12px;margin:12px 0;overflow-wrap:anywhere}
+.filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+label,small{font-size:13px;color:#45635e}input,select,button{font:inherit;color:inherit;background:white;border:1px solid #adc3b9;padding:9px;border-radius:7px}
+input,select{width:100%;display:block;margin-top:4px;font-size:15px;color:#183b38}button,summary{cursor:pointer}button{color:#076b5a;font-weight:600}summary{font-weight:600}summary p{font-weight:400;margin:8px 0 0}summary small{font-weight:500}
+.tag{display:inline-block;font:600 13px system-ui;padding:5px 9px;margin:3px;border-radius:6px;background:#e2f1eb;color:#11614f}
+.warn,#error{color:#993e1c}.warn{background:#fff0da}pre{padding:12px;background:#f3f6f2;white-space:pre-wrap;max-height:300px;overflow:auto;overflow-wrap:anywhere}
+@media(max-width:680px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}section,details{padding:13px}}
+</style>
+<header><b>qwxrk lab / Research desk</b><a href="/">Research stations</a></header>
+<h1>Knowledge base</h1><p>Search hypotheses, failed comparisons and limitations across archived experiments.</p>
+<section><label>Search records<input id=q type=search placeholder="Try thermal, conductance, or a finding ID"></label>
+<div class=filters>
+<label>Evidence<select id=scope><option>Research</option><option>Review snapshot</option><option>Station campaign</option><option>Demonstration</option><option>All sources</option></select></label>
+<label>Module<select id=module></select></label><label>Record type<select id=kind></select></label><label>Outcome<select id=status></select></label></div>
+<p id=notice></p>
+<div class=row><button id=clear>Reset filters</button><button id=sync>Index pinned reviews</button><button id=export>Export matching JSON</button></div></section>
+<p role=alert id=error></p><strong id=count aria-live=polite></strong><main id=results></main>
+<script>
+const $=id=>document.getElementById(id), keys=['scope','module','kind','status','q']
+let entries=[],matches=[]
+function add(parent,tag,value,cls=''){
+ const el=document.createElement(tag);el.textContent=value;el.className=cls;parent.append(el);return el
+}
+async function api(op,source){
+ const r=await fetch('/admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,source})})
+ if(!r.ok)throw Error('Knowledge base unavailable.')
+ if(r.headers.get('Content-Type')==='application/zip')return r.blob()
+ const data=await r.json();if(data.error)throw Error(data.error);return data
+}
+function download(file,blob){
+ const link=document.createElement('a');link.download=file;link.href=URL.createObjectURL(blob);link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+}
+function render(){
+ const filters=Object.fromEntries(keys.map(k=>[k,$(k).value]))
+ history.replaceState(null,'','?'+new URLSearchParams(filters))
+ const terms=filters.q.toLowerCase().trim().split(/\s+/)
+ matches=entries.filter(r=>{
+ const visible=filters.scope==='Research'?r.scope!=='Demonstration':filters.scope==='All sources'||r.scope===filters.scope
+ if(!visible||['module','kind','status'].some(k=>filters[k]&&filters[k]!==r[k]))return false
+ const text=JSON.stringify(r).toLowerCase()
+ return terms.every(word=>text.includes(word))
+ })
+ $('results').replaceChildren()
+ $('count').textContent=matches.length+' records from '+new Set(matches.map(r=>r.source)).size+' archives'
+ $('notice').textContent=['Research','Review snapshot','Station campaign'].includes(filters.scope)?'Demonstrations are excluded. Review snapshots preserve the original verdicts.':'Demonstrations are local software checks and do not establish independent replication.'
+ $('export').disabled=!matches.length
+ if(!matches.length)add($('results'),'p','No matches. Try another source or reset filters.')
+ for(const r of matches){
+ const box=add($('results'),'details',''),head=add(box,'summary','')
+ add(head,'small',r.module.toUpperCase()+' / '+r.kind+' / '+r.scope)
+ add(head,'span',r.status,'tag'+(['Counterexample','Reversed','Rejected'].includes(r.status)?' warn':''))
+ add(head,'div',r.title)
+ add(head,'p',r.detail)
+ box.ontoggle=()=>{
+ if(!box.open||box.children.length>1)return
+ add(box,'h3','Scope and limitations');add(box,'p',r.limitations)
+ add(box,'small','Indexed '+r.added+' UTC / '+r.path)
+ add(box,'pre',JSON.stringify(r.evidence,null,2))
+ add(box,'p','Record '+r.id)
+ add(box,'p','Snapshot '+r.snapshot)
+ add(box,'p','Archive SHA-256 '+r.archiveSHA256)
+ add(box,'button','Download evidence ZIP').onclick=async()=>{
+ try{download('evidence-'+r.source+'.zip',await api('archive',r.source))}catch(e){$('error').textContent=e.message}
+ }
+ }
+ }
+}
+async function load(sync=false){
+ try{
+ $('error').textContent=''
+ if(sync){try{await api('sync')}catch(e){$('error').textContent='Index update failed. '+e.message}}
+ entries=(await api('knowledge')).entries
+ const params=new URLSearchParams(location.search)
+ for(const k of ['module','kind','status']){
+ $(k).replaceChildren(new Option('All',''),...[...new Set(entries.map(r=>r[k]))].sort().map(v=>new Option(v,v)))
+ }
+ for(const k of keys){if(params.has(k))$(k).value=params.get(k);if($(k).selectedIndex===-1)$(k).selectedIndex=0}
+ render()
+ }catch(e){$('error').textContent=e.message}
+}
+for(const k of keys)$(k).oninput=render
+$('sync').onclick=()=>load(true)
+$('export').onclick=()=>download('knowledge.json',new Blob([JSON.stringify(matches,null,2)],{type:'application/json'}))
+$('clear').onclick=()=>{for(const k of keys)$(k).value=k==='scope'?'Research':'';render()}
+load(true)
+</script></html>

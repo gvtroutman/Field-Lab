@@ -44,14 +44,18 @@ class Workshop:
             total = self.db.execute('SELECT count(*) FROM passes').fetchone()[0]
             if self.cache[0] != total:
                 rows = [json.loads(r[0]) for r in self.db.execute('SELECT data FROM passes ORDER BY score DESC,seed,idx')]
-                keep, bank = [], []
+                rows.sort(key=lambda r:-r.get('version',1))
+                keep, banks = [], {1:[],2:[]}
+                self.current = sum(r.get('version')==2 for r in rows)
                 for r in rows:
+                    bank=banks[r.get("version",1)]
                     if not bank or np.linalg.norm(np.array(bank) - r['sig'], axis=1).min() > DISTINCT:
                         keep.append({k: r[k] for k in ('seed', 'index', 'score', 'handles', 'nearest')})
+                        keep[-1].update(version=r.get('version',1),family=r.get('family','Original search'))
                         bank.append(r['sig'])
                 self.cache = total, keep
             liked = [[a, b] for a, b in self.db.execute('SELECT seed,idx FROM favorites ORDER BY added')]
-        return dict(total=total, shapes=self.cache[1], favorites=liked, bed=printing.BED,
+        return dict(total=total, current=self.current, shapes=self.cache[1], favorites=liked, bed=printing.BED,
                     thin=printing.THIN, safe=printing.SAFE)
 
     def reviews(self):

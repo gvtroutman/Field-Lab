@@ -1,0 +1,29 @@
+{
+  "thermal": {
+    "question": "Do six short fins dissipate more heat per unit material than four tall fins?",
+    "baseline": [6,0,0,6,0,0,6,0,0,6,0,0],
+    "candidate": [4,0,4,0,4,0,4,0,4,0,4,0],
+    "screen": [0.08],
+    "challenge": [0.02,0.04,0.12,0.16],
+    "threshold": 0.05,
+    "rule": "Require at least 5% relative gain in every challenge at equal conductance. Separately halve candidate conductance to test sensitivity to restricted airflow."
+  },
+  "water": {
+    "question": "Can routing only the outer lanes inward outperform a center funnel as rainfall varies?",
+    "baseline": [1,1,1,1,1,1,0,-1,-1,-1,-1,-1,-1],
+    "candidate": [1,1,1,1,1,0,0,0,-1,-1,-1,-1,-1],
+    "capacity": 35,
+    "screen": [1],
+    "challenge": [0.5,1.5,2,3],
+    "threshold": 0.05,
+    "rule": "Require at least five percentage points more capture in every challenge. Repeat with equal straight and diagonal retention to isolate routing from friction."
+  },
+  "astronomy": {
+    "question": "Is the Sector 1 predicted phase consistently among the two deepest observed phases of each covered Sector 8 cycle of TIC 261136679?",
+    "width": 100,
+    "minimum_phases": 8,
+    "minimum_cycles": 3,
+    "max_rank": 2,
+    "rule": "Require worst tied rank at most two in every eligible cycle using corrected depths, with at least three cycles. Compare raw flux and the quarter-period offset. Retain missing cycles. This is retrospective reuse of a known signal."
+  }
+}

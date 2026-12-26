@@ -1,0 +1,76 @@
+﻿<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Independent assessment | qwxrk lab</title>
+<style>
+*{box-sizing:border-box}body{max-width:830px;margin:28px auto;padding:0 4%;background:#f4f6f2;color:#193b3a;font:16px/1.55 system-ui;overflow-wrap:anywhere}
+h1{font:normal 38px Georgia}h2{font-size:20px}section,fieldset{min-width:0;margin:16px 0;padding:20px;background:white;border:1px solid #cddbd6;border-radius:12px}label{display:block;font-weight:600;margin:12px 0}
+textarea,input:not([type=checkbox]),select,button{max-width:100%;font:inherit;color:inherit;border:1px solid #a2bcb5;background:white;border-radius:6px;padding:9px}
+textarea,input:not([type=checkbox]),select{display:block;width:100%;margin-top:5px;font-weight:400}button{cursor:pointer}#submit{background:#086858;color:white}#error{color:#9e3722}small{color:#486965}code{font-size:12px}
+</style>
+<b>qwxrk lab &nbsp; / &nbsp; Independent review</b>
+<h1 id=title></h1>
+<section><b id=slot></b><p id=claim></p><p id=scope></p><p id=evidence></p>
+<details><summary>Evidence identifiers</summary><code id=ids></code></details></section>
+<p>Extract evidence.zip separately. Inspect the methods, raw records and limitations. Review the scripts before running them. The form stays offline. Your answers are saved only when you download the assessment.</p>
+<form id=form>
+<section><h2>1 · Expertise and independence</h2>
+<label>Reviewer or institutional identifier<input id=reviewer maxlength=180 required></label>
+<label>Relevant expertise<textarea id=expertise required></textarea></label>
+<label>Conflicts of interest, including funding<textarea id=conflicts required></textarea></label>
+<label>Relationship to the work and any shared data, equipment or code<textarea id=relationship required></textarea></label>
+<label>Can you assess this finding independently?<select id=independent required><option value="">Choose</option><option value=yes>Yes</option><option value=no>No or uncertain</option></select></label></section>
+<section><h2>2 · Evidence and assessment</h2>
+<label>Methods checked, independent work and reproduction scope<textarea id=methods rows=3 required></textarea></label>
+<label>Assessment of the claim and supporting evidence<textarea id=assessment rows=4 required></textarea></label>
+<label>Uncertainty, possible bias and remaining limitations<textarea id=limitations rows=3 required></textarea></label>
+<label>Prior work and sources checked, or state what was not checked<textarea id=references required></textarea></label>
+<label>Optional replay-receipt.json<input type=file id=receipt accept=".json"></label>
+<small>Include failed replays too. Explain any mismatch in your assessment. A computational replay does not establish physical replication.</small></section>
+<section><h2>3 · Objections and recommendations</h2>
+<div id=items></div><button type=button id=add>Add objection</button>
+<label>Recommendation<select id=decision required><option value="">Choose</option><option>Support within scope</option><option>Minor revision</option><option>Major revision</option><option>Do not support</option><option>Unable to assess</option></select></label>
+<label>Permission<select id=permission><option>Private only</option><option>May quote anonymously</option><option>May credit and quote</option></select></label>
+<p id=error role=alert></p><button id=submit>Download assessment JSON</button>
+<p id=message>Send the JSON privately to the coordinator. Only one return is accepted per invitation.</p></section></form>
+<script>
+const invitation=__INVITATION__
+const $=id=>document.getElementById(id),say=(id,v)=>$(id).textContent=v
+for(const k of ['title','scope','claim','evidence'])say(k,invitation[k])
+say('slot','Private invitation · slot '+invitation.slot)
+say('ids',['round','snapshot','manifest','finding','package'].map(k=>k+' · '+invitation[k]).join(' / '))
+$('add').onclick=()=>{
+ if($('items').children.length>=20)return
+ const node=document.createElement('fieldset')
+ node.innerHTML='<label>Severity<select><option>Minor</option><option>Major</option><option>Critical</option></select></label><label>Evidence, location and concern<textarea required maxlength=4000></textarea></label><label>Requested change or test<textarea required maxlength=4000></textarea></label><button type=button>Remove</button>'
+ node.querySelector('button').onclick=()=>node.remove()
+ $('items').append(node)
+}
+for(const el of document.querySelectorAll('textarea'))el.maxLength=4000
+$('form').onsubmit=async e=>{
+ e.preventDefault();say('error','')
+ try{
+ const data={format:'qwxrk-assessment/1',independent:$('independent').value==='yes',receipt:null}
+ for(const k of ['round','snapshot','manifest','package','finding','slot','token'])data[k]=invitation[k]
+ for(const k of ['reviewer','expertise','conflicts','relationship','methods','assessment','limitations','references','decision','permission']){
+  data[k]=$(k).value.trim();if(!data[k])throw Error('Complete all required disclosures.')
+ }
+ data.objections=[...document.querySelectorAll('fieldset')].map(n=>{
+ const [a,b]=n.querySelectorAll('textarea')
+ return {severity:n.querySelector('select').value,evidence:a.value.trim(),change:b.value.trim()}
+ })
+ if(!data.objections.length&&['Minor revision','Major revision','Do not support'].includes(data.decision))throw Error('Add an objection explaining the requested change.')
+ const file=$('receipt').files[0]
+ if(file){
+ if(file.size>200000)throw Error('Receipt exceeds 200 KB.')
+ const r=JSON.parse(await file.text())
+ if(r.format!=='qwxrk-replay/1'||r.manifest!==data.manifest||(r.snapshot!==data.snapshot&&!(r.snapshot===undefined&&r.passed===false&&r.fileErrors?.length)))throw Error('Receipt does not match this invitation.')
+ data.receipt=r
+ }
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+ a.download='assessment-'+data.round+'-'+data.slot+'.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ say('message','Keep the downloaded file private. Return it only to the coordinator.')
+ }catch(e){say('error',e.message)}
+}
+</script></html>

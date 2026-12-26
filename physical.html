@@ -1,0 +1,125 @@
+﻿<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Physical experiments | qwxrk lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1000px;padding:4vw;background:#10191e;color:#edf4f4;font:16px/1.5 system-ui}
+a,small,summary{color:#89e1cb}small{letter-spacing:.12em}h1{font-size:clamp(2rem,6vw,3.6rem);line-height:1.08;margin:14px 0}
+section,form{border-top:1px solid #385057;margin-top:26px;padding-top:8px}p,label{color:#c1d1d5}input,select,textarea,button{font:inherit;color:inherit;padding:9px;border:1px solid #516971;background:#17262c;border-radius:6px;min-width:0;max-width:100%}
+input,textarea,select{display:block;width:100%;margin:4px 0 12px}button{background:#96ead3;color:#11262a;cursor:pointer;font-weight:650;margin:6px 6px 6px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.sensor{background:#1a2b32;padding:12px;border-radius:8px}#message{position:sticky;bottom:0;background:#323023;color:#ffe8a4;white-space:pre-wrap}
+#message:not(:empty){padding:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer}strong{color:#96ead3}
+</style>
+<small>QWXRK LAB &nbsp; / &nbsp; LOCAL RESEARCH</small>
+<h1>Physical experiments</h1>
+<p>Test a simulated design against six paired measurements. Files stay on this computer. Save your plan and evidence before closing this tab.</p>
+<a href="#measure">Open an existing plan or replay evidence ↓</a>
+<form id="setup">
+<h2>01 &nbsp; Freeze a prediction</h2>
+<label>Study<select id="study"><option value="thermal">Heat transfer · equal material</option><option value="water">Rain capture · shared outlet</option></select></label>
+<p id="method"></p>
+<div class="grid"><label>Team or lab code<input id="team" required></label><label>Target condition ID<input id="condition" placeholder="Use the same ID for replication" required></label></div>
+<label>Fixture, material, dimensions, target conditions and measurement procedure<textarea id="fixture" required rows="3"></textarea></label>
+<h3>Calibration records</h3><p>Use the units in each channel name. Enter the signed offset to add to readings and a positive absolute error bound after correction. Record the reference standard and check result.</p>
+<div class="grid" id="sensors"></div>
+<label>Optional first-run evidence JSON to fit a correction<input type="file" id="prior" accept=".json"></label>
+<button>Freeze plan</button>
+</form>
+<section id="measure"><h2>02 &nbsp; Collect the pairs</h2>
+<label>Resume from plan JSON<input id="load" type="file" accept=".json"></label>
+<div id="plan" hidden><strong id="prediction"></strong><p id="instructions"></p>
+<details><summary>Inspect frozen plan and geometry</summary><pre id="details"></pre></details>
+<button id="save">Save plan</button><button id="template">Download CSV template</button>
+<p>Keep every row in order. Use raw numeric readings with decimal points. For failed or missing readings, write the reason in the failure column. Ambient temperatures must match within 2 °C. Match net power or input mass within 2% of A, plus airflow within 0.1 m/s or tilt within 1°.</p>
+<label>Completed sensor CSV<input type="file" id="raw" accept=".csv"></label>
+<label>Observations, deviations and failure details<textarea id="notes"></textarea></label>
+<button id="run">Compare measurements</button></div>
+</section>
+<section><h2>03 &nbsp; Review evidence</h2>
+<label>Replay a saved evidence JSON<input type="file" id="replay" accept=".json"></label>
+<div id="report" hidden><h3 id="decision"></h3><pre id="summary"></pre>
+<details><summary>Pair results and failure log</summary><pre id="pairs"></pre></details>
+<p>Bounds cover specified sensor errors only. Pair SD describes repeatability. A different team code alone cannot establish independence.</p>
+<button id="export">Save evidence JSON</button></div></section>
+<p id="message" role="alert"></p>
+<script>
+const el=id=>document.getElementById(id)
+const channels={thermal:['base_C','ambient_C','power_W','air_m_s'],water:['caught_g','input_g','ambient_C','tilt_deg']}
+let plan,evidence
+function setup(){
+ const name=el('study').value
+ el('method').textContent=name==='thermal'?'Compare four tall fins with six short fins. Test for a 5% increase in steady heat transfer per degree at matched net power.':'Compare a central funnel with three straight outlet lanes. Test for a five percentage point increase in capture at matched inflow.'
+ el('sensors').innerHTML=channels[name].map(k=>'<div class="sensor"><strong>'+k+'</strong>'+['Instrument ID','Reference & check','Calibration date','Offset','Error bound'].map((s,i)=>'<label>'+s+'<input required type="'+(['text','text','date','number','number'][i])+'" step="any"></label>').join('')+'</div>').join('')
+}
+el('study').onchange=setup
+setup()
+async function post(data){
+ const response=await fetch('/physical',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ if(!response.ok)throw Error('Check input size and local connection.')
+ const value=await response.json()
+ if(value.error)throw Error(value.error)
+ return value
+}
+function action(id,event,fn){
+ el(id)[event]=async e=>{
+  e.preventDefault()
+  el('message').textContent=''
+  el('report').hidden=true
+  try{await fn()}catch(error){el('message').textContent=error.message}
+ }
+}
+async function read(id){
+ const f=el(id).files[0]
+ if(!f||f.size>250000)throw Error('Select a file under 250 KB.')
+ return f.text()
+}
+function download(name,data){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([typeof data==='string'?data:JSON.stringify(data,null,2)]))
+ a.download=plan.plan.id+'-'+name
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1500)
+}
+const format=(p,x)=>(100*x).toFixed(2)+(p.study==='thermal'?'%':' percentage points')
+function show(record){
+ const p=record.plan
+ el('prediction').textContent='Screen prediction '+format(p,p.prediction)+' · threshold '+format(p,p.threshold)+(p.training?' · corrected '+format(p,p.prediction+p.training.correction):'')
+ el('instructions').textContent=p.method+' '+p.setup+' Pair order: '+p.order.join(', ')
+ el('details').textContent=JSON.stringify(p,null,2)
+ el('raw').value=el('notes').value=''
+ el('plan').hidden=false
+ plan=record
+ el('measure').scrollIntoView()
+}
+action('setup','onsubmit',async()=>{
+ const study=el('study').value,sensors={}
+ document.querySelectorAll('.sensor').forEach((box,i)=>{
+  const [id,reference,date,offset,bound]=Array.from(box.querySelectorAll('input'),x=>x.value)
+  sensors[channels[study][i]]={id,reference,date,offset,bound}
+ })
+ show(await post({action:'register',study,sensors,team:el('team').value,condition:el('condition').value,setup:el('fixture').value,prior:el('prior').files.length?JSON.parse(await read('prior')):null}))
+})
+action('load','onchange',async()=>show(await post({action:'resume',record:JSON.parse(await read('load'))})))
+el('save').onclick=()=>download('plan.json',plan)
+el('template').onclick=()=>download('readings.csv',plan.csv)
+function report(data){
+ evidence=data
+ const r=data.result,p=data.plan,f=x=>format(p,x)
+ el('decision').textContent=r.decision+' · '+r.valid+' / 6 pairs'
+ el('summary').textContent=['Model prediction '+f(r.prediction),'Threshold '+f(p.threshold),
+ ...(r.valid?['Mean observed gain '+f(r.observed),'Measurement bounds '+r.bounds.map(f).join(' to '),'Observed minus predicted '+f(r.residual)]:[]),
+ ...(r.pairSD!=null?['Pair SD '+f(r.pairSD)]:[]),
+ ...(r.adjusted!=null?['Corrected prediction '+f(r.adjusted),'Adjusted residual '+f(r.adjustedResidual),r.improved?'Absolute error decreased':'Absolute error did not decrease',r.differentTeam?'Different team code':'Same team code']:[]),
+ ...r.failures.map(x=>'Pair '+x.pair+' '+x.design+' · '+x.reason),data.notes].join('\n')
+ el('pairs').textContent=JSON.stringify(r,null,2)
+ el('report').hidden=false
+ el('report').scrollIntoView()
+}
+action('run','onclick',async()=>report(await post({action:'analyze',record:plan,csv:await read('raw'),notes:el('notes').value})))
+action('replay','onchange',async()=>{
+ const record=JSON.parse(await read('replay'))
+ await post({action:'verify',record})
+ show(await post({action:'resume',record}))
+ report(record)
+})
+el('export').onclick=()=>download('evidence.json',evidence)
+</script></html>

@@ -10,6 +10,8 @@ def replay(db):
     for name in field.m.MODULES:
         if db.execute('SELECT 1 FROM samples WHERE name=?',(name,)).fetchone():continue
         ids=[r[0] for r in db.execute('SELECT id FROM jobs WHERE name=? AND n IS NOT NULL ORDER BY id',(name,))]
+        if name=='shape':
+            ids=[j for j, in db.execute("SELECT id FROM jobs WHERE name='shape' AND json_extract(results,'$[0].version')=2 ORDER BY id")]
         if name in research.BOUNDS:
             saved={p[0] for p in db.execute('SELECT job FROM cohorts WHERE name=?',(name,))}
             ids=[j for j in ids if j in saved]

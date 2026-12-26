@@ -1,0 +1,96 @@
+﻿<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Prediction accuracy | qwxrk lab</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f5f3;color:#17353b;font:15px/1.55 system-ui;margin:auto;max-width:1150px;padding:28px 4%}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:clamp(30px,5vw,46px);letter-spacing:-.045em;margin:32px 0 4px}h2{font-size:20px;margin:0 0 12px}a{color:#00685c}main{display:grid;grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:20px;align-items:start}section{padding:22px;border:1px solid #ceddd7;background:white;border-radius:16px;margin:14px 0;overflow-wrap:anywhere}label{display:block;font-weight:600;margin:14px 0}input,textarea,select,button{font:inherit;border:1px solid #aec7be;padding:9px 12px;border-radius:8px;background:white;color:inherit}input,textarea,select{width:100%;margin-top:6px}button{cursor:pointer;font-weight:600}button:disabled{opacity:.55}#create{background:#00685c;color:white;width:100%}small,p{color:#456364}#error{color:#a23822}article{border-top:1px solid #dae5e1;padding:14px 0}strong{color:#00685c}#result{background:#eaf5f1;padding:14px;border-radius:10px}code{font-size:12px}summary{cursor:pointer} @media(max-width:760px){main{display:flex;flex-direction:column-reverse;align-items:stretch;gap:0}section{padding:16px}}
+</style>
+<header><b>qwxrk lab &nbsp; / &nbsp; Thermal R1</b><a href="/replication">Replication rounds ↗</a></header>
+<h1>Prediction accuracy</h1>
+<p>Can separate teams reproduce the predicted <strong id=forecast>…</strong> gain in heat transfer per nominal volume across repeated rounds?</p>
+<div role=alert id=error></div>
+<main><section><h2>Register a test</h2>
+<small>Use a new line for each round. Separate teams with commas. Each team measures six new pairs.</small>
+<label>Teams by round<textarea id=groups rows=4 placeholder="North, South&#10;East, West"></textarea></label>
+<label>Allowed error (± percentage points)<input id=band type=number min=0 step=any></label>
+<label>Why is this tolerance useful?<textarea id=reason rows=4 maxlength=2000 placeholder="Describe the practical requirement before seeing results."></textarea></label>
+<p>Registration freezes the forecast, scoring rule, tolerance and roster. It creates private rounds without sending invitations.</p>
+<button id=create disabled>Freeze and create rounds</button></section>
+<div><section><div class=row><h2>Registered tests</h2><button id=refresh>Refresh</button></div>
+<select id=list aria-label="Registered tests"></select><p id=empty>No registrations yet. Choose a tolerance and at least two teams per round for two or more rounds.</p>
+<div id=view hidden><h2 id=title></h2><p id=rationale></p>
+<div id=result hidden></div><div id=rounds></div>
+<details><summary>Registration fingerprint</summary><code id=key></code></details>
+<p class=row><button id=save>Save registration</button><button id=archive hidden>Private replay ZIP</button></p>
+<small>Keep names, raw data and notes private. Save the registration separately before inviting teams.</small></div></section>
+<section><h2>How to read the result</h2>
+<p>Each team's 95% interval must fall entirely inside the tolerance band. A disjoint interval is a miss. Partial overlap, missing returns or quality concerns prevent a pass. The combined result appears after every round closes.</p>
+<small>Intervals describe individual teams. They exclude systematic instrument errors. Team independence is self-reported. This test alone cannot establish model validity or scientific maturity.</small></section></div></main>
+<script>
+const $=id=>document.getElementById(id)
+let current
+async function call(op,data={}){
+ const response=await fetch('/replicate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'accuracy-'+op,...data})})
+ const r=await response.json()
+ if(!r.ok)throw Error(r.error)
+ return r.result
+}
+function action(id,fn,event='onclick'){
+ $(id)[event]=async()=>{const el=$(id);el.disabled=true;$('error').textContent=''
+ try{await fn()}catch(e){$('error').textContent=e.message}finally{el.disabled=false}}
+}
+function add(parent,tag,value){const n=document.createElement(tag);n.textContent=value;parent.append(n);return n}
+const fmt=x=>x.toFixed(3)
+async function show(){
+ $('view').hidden=true
+ const id=$('list').value
+ if(!id)return
+ const r=await call('view',{id})
+ if(id!==$('list').value)return
+ current=r
+ const {plan:p,result:s}=r
+ $('key').textContent=id
+ $('title').textContent=fmt(p.prediction)+'% gain ± '+p.tolerance+' points'
+ $('rationale').textContent=p.rationale
+ $('result').hidden=$('archive').hidden=!s
+ $('result').replaceChildren()
+ if(s){
+ add($('result'),'b',s.verdict)
+ add($('result'),'div',s.valid+' of '+s.rows.length+' teams scored'+(s.valid?' · Mean absolute error '+fmt(s.mae)+' points · Observed minus predicted '+fmt(s.bias)+' points':''))
+ }
+ $('rounds').replaceChildren()
+ p.rounds.forEach((round,i)=>{
+ const status=r.status[i],card=add($('rounds'),'article','')
+ const link=add(card,'a','Round '+(i+1)+' · '+status.received+'/'+round.teams.length+' received · '+(status.closed?'Closed':'Manage invitations and returns ↗'))
+ link.href='/replication#'+round.id;link.target='_blank';link.rel='noopener'
+ for(const name of round.teams){
+ const row=s?.rows.find(v=>v.team===name)
+ add(card,'div',name+(row?' · '+row.outcome:''))
+ if(row?.interval)add(card,'small',fmt(row.gain)+'% · 95% interval '+row.interval.map(fmt).join(' to ')+'% · Error '+fmt(row.error)+' points · '+[row.verdict,...row.issues].join(' · '))
+ }
+ })
+ $('view').hidden=false
+}
+async function load(id){
+ const r=await call('list')
+ $('forecast').textContent=fmt(r.prediction)+'%'
+ $('create').disabled=false
+ $('list').replaceChildren(...r.studies.map(v=>new Option(v.created+' · '+v.id.slice(0,10),v.id)))
+ $('list').hidden=!r.studies.length;$('empty').hidden=!!r.studies.length
+ if(id)$('list').value=id
+ await show()
+}
+function download(name,data){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data]));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+action('save',()=>download('registration-'+current.id+'.json',JSON.stringify({id:current.id,plan:current.plan},null,2)))
+action('archive',async()=>{const id=current.id;download('private-'+id+'.zip',Uint8Array.from(atob(await call('export',{id})),c=>c.charCodeAt(0)))})
+action('list',show,'onchange')
+action('refresh',()=>load($('list').value))
+action('create',async()=>{
+ const groups=$('groups').value.trim().split(/\n/).map(line=>line.split(',').map(n=>n.trim()))
+ const id=await call('create',{groups,tolerance:Number($('band').value),rationale:$('reason').value})
+ $('reason').value=$('groups').value=$('band').value=''
+ await load(id)
+})
+load().catch(e=>$('error').textContent=e.message)
+</script></html>

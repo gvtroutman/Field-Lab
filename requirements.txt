@@ -3,3 +3,8 @@ scipy==1.17.0
 trimesh==5.2.6
 scikit-image==0.26.0
 pillow==13.0.0
+networkx==3.7
+imageio==2.39.0
+tifffile==2026.12.12
+packaging==26.4
+lazy-loader==0.6

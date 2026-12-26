@@ -16,6 +16,67 @@
   a.download=name+'.json';a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),2000)
  }
+ function showSpectral(report){
+  if(!report.results)return
+  const {info,controls:c,results,descriptions}=report
+  $('spectralStatus').textContent=[
+   new Date(report.created).toLocaleString(),
+   info.files?info.fourBandStars+' four-band Roman sources · '+info.pairs+' nearby pairs · '+info.extended+' extended sources':'',
+   info.pairedCurves+' paired light curves · '+info.images+' image pairs · '+(info.sizes||0)+' independent sizes',
+   'Flags are leads. Repeat observations are needed to check variability and blends.',...info.warnings
+  ].filter(Boolean).join(' · ')
+  $('spectralSave').disabled=false
+  $('spectralSave').onclick=()=>download(report,'spectral-search')
+  const root=$('spectralResults')
+  root.replaceChildren()
+  function add(parent,tag,text){
+   const el=document.createElement(tag)
+   el.textContent=text
+   parent.append(el)
+   return el
+  }
+  for(const [name,rows] of Object.entries(results)){
+   const panel=add(root,'details','')
+   const unavailable=name==='Transits'?!info.pairedCurves:!info.files&&!(name==='Rings and dust'&&info.images)&&!(name==='Size outliers'&&info.sizes)
+   add(panel,'summary',name+' · '+(unavailable?'Awaiting data':rows.length+' flagged'))
+   add(panel,'p',descriptions[name])
+   if(!rows.length)continue
+   const select=add(panel,'select','')
+   select.setAttribute('aria-label',name+' candidates')
+   rows.forEach((r,i)=>{
+    const unit=['Reversals','Companions'].includes(name)?'× contrast change':' score'
+    select.add(new Option((i+1)+'. '+(r.file||'F129 #'+r.label)+(r.band?' · '+r.band:'')+' · '+r.score.toFixed(2)+unit,i))
+   })
+   const caption=add(panel,'p',''),values=add(panel,'pre','')
+   select.onchange=()=>{
+    const row=rows[select.selectedIndex]
+    caption.textContent=row.ratios?info.bands.map((b,i)=>b.toUpperCase()+' '+row.ratios[i].toPrecision(3)+'×').join('   ·   '):
+      row.weakBlue?'Weak F062 detection. Ranked by conservative contrast gain.':row.file?'Local input':name==='Fading'?'Adjacent bands including the dip, in wavelength order':info.bands.join(' · ')
+    values.textContent=JSON.stringify(row,(_,v)=>typeof v==='number'?Number(v.toPrecision(8)):v,2)
+   }
+   select.onchange()
+  }
+  const panel=add(root,'details','')
+  add(panel,'summary','Simulated controls · '+c.trials+' trials per injection type')
+  add(panel,'p','Recovered '+c.companionRecovered+' companion contrasts and '+c.absorptionRecovered+' absorption dips. The original four-band signal threshold alone would exclude '+c.companionMissedByFourBandCut+' and '+c.absorptionMissedByFourBandCut+', respectively. These are idealized trials.')
+  add(panel,'pre',JSON.stringify(c,null,2))
+ }
+ async function spectral(refresh){
+  const button=$('spectralRun'),status=$('spectralStatus')
+  button.disabled=true
+  if(refresh)status.textContent='Comparing local catalogs and running controls…'
+  try{
+   const response=await fetch(refresh?'/spectral-run':'/spectral.json',refresh?{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}:{})
+   if(!response.ok)throw Error('Cannot reach the wavelength search. Check the coordinator.')
+   const report=await response.json()
+   if(report.error)throw Error(report.error)
+   showSpectral(report)
+  }catch(e){status.textContent=e.message}
+  finally{button.disabled=false}
+ }
+ $('spectralRun').onclick=()=>spectral(true)
+ spectral(false)
+
  function evidence(e){
   return {project:projects[e.key][0],workflow:base+projects[e.key][1],source:e.row.source||e.batch.source,batch:e.batch.batch,
    processed:new Date(e.batch.created*1000).toISOString(),review:reviews[e.id]||{},measurement:e.row,
@@ -51,7 +112,7 @@
   const e=entries.find(v=>v.id===$('queue').value)
   if(e){cards[e.key].show(e.id);cards[e.key].card.scrollIntoView({block:'center'})}
  }
- $('packet').onclick=()=>download(entries.map(evidence),'Field-Lab-reviews')
+ $('packet').onclick=()=>download(entries.map(evidence),'qwxrk-lab-reviews')
  function graph(fig,key,r){
   fig.replaceChildren()
   if(r.image){
@@ -80,20 +141,20 @@
   const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys)
   const sx=630/(x1-x0||1),sy=wise?sx:268/(y1-y0||1)
   const X=x=>422+(x-(x0+x1)/2)*sx,Y=y=>161-(y-(y0+y1)/2)*sy
-  c.font='21px system-ui';c.fillStyle='#aeb3c6';c.textAlign='center'
+  c.font='21px system-ui';c.fillStyle='#c9c8c1';c.textAlign='center'
   for(let i=0;i<5;i++){
    const y=28+i*67
-   c.fillStyle='#343642';c.fillRect(105,y,634,1)
-   c.fillStyle='#aeb3c6';c.fillText(((161-y)/sy+(y0+y1)/2).toFixed(1),50,y+6)
+   c.fillStyle='#384144';c.fillRect(105,y,634,1)
+   c.fillStyle='#c9c8c1';c.fillText(((161-y)/sy+(y0+y1)/2).toFixed(1),50,y+6)
    c.fillText((x0+i*(x1-x0)/4).toFixed(1),107+i*157.5,329)
   }
   c.fillText(caption,400,379)
   c.beginPath()
   for(const [x,y] of xy)c.lineTo(X(x),Y(y))
-  c.lineWidth=2;c.strokeStyle='#867ac9';c.stroke()
+  c.lineWidth=2;c.strokeStyle='#f3745f';c.stroke()
   xy.forEach(([x,y],i)=>{
    c.beginPath();c.arc(X(x),Y(y),wise?6:4,0,Math.PI*2)
-   c.fillStyle=wise&&i===xy.length-1?'#ffd48b':'#c4b8ff';c.fill()
+   c.fillStyle=wise&&i===xy.length-1?'#ffd48b':'#ff9882';c.fill()
   })
  }
  function create(key){
@@ -164,7 +225,11 @@
    models=data.models||{}
    const order=['Worth a closer look','Needs more data','Known planet','Set aside'],stars=data.stars
    vetted=Object.fromEntries(stars.rows.map(r=>[r.title,r]))
-   if(complete&&stars.batches<stars.limit){
+   if(complete&&stars.batches>=stars.limit){
+    $('surveyToggle').disabled=!data.enabled
+    $('surveyToggle').textContent=data.paused?'Resume searches':'Pause searches'
+    $('surveyState').textContent='Planet screening · '+stars.batches+' batches saved · '+stars.rows.length+' light curves'+(data.paused?' · Paused after current batch':'')
+   }else if(complete&&stars.batches<stars.limit){
     $('surveyToggle').disabled=!data.enabled
     $('surveyToggle').textContent=data.paused?'Resume searches':'Pause searches'
     $('surveyState').textContent='First survey complete. Planet screening: '+stars.batches+' of '+stars.limit+' batches · '+(data.paused?'Paused after current batch':data.active?'Checking stars now':data.failed?'A source was unavailable. Retry scheduled.':'Next batch in a few minutes')
