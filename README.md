@@ -1,4 +1,11 @@
-﻿# Qwxrk Lab 0.5
+﻿<a href="https://lab.qwxrk.com/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/reverse.svg">
+    <img src="brand/foundation.svg" width="420" alt="Qwxrk Lab - Research and Development Foundation">
+  </picture>
+</a>
+
+# Qwxrk Lab 0.5
 
 [Qwxrk Lab](https://lab.qwxrk.com/) is a research and development (R&D) foundation. We build open-source tools so researchers can share experiments and check each other's results.
 
